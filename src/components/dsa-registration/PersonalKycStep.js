@@ -493,14 +493,13 @@ export default function PersonalKycStep({
 
           {/* Passport Size Photo Upload */}
           <FileInputField
-            label="Passport Size Photo"
+            label="Passport Size Photo (Optional)"
             name="photo"
             accept=".pdf,.jpg,.jpeg,.png"
             register={register}
             errors={errors}
             setValue={setValue}
             watch={watch}
-            required
             fileType="photo"
           />
         </div>
@@ -706,14 +705,13 @@ export default function PersonalKycStep({
 
               {/* Passport Size Photo Upload */}
               <FileInputField
-                label="Passport Size Photo"
+                label="Passport Size Photo (Optional)"
                 name={`additionalPartners.${index}.photo`}
                 accept=".pdf,.jpg,.jpeg,.png"
                 register={register}
                 errors={errors}
                 setValue={setValue}
                 watch={watch}
-                required
                 fileType="photo"
               />
             </div>

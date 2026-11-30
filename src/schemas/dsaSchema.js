@@ -226,12 +226,16 @@ export const additionalPartnerSchema = z.object({
     .refine((val) => isValidFileSize(val), "File size must not exceed 5 MB."),
   photo: z
     .any()
-    .refine((val) => isFileProvided(val), "Partner Passport photo is required")
+    .optional()
+    .nullable()
     .refine(
-      (val) => isValidFileType(val),
+      (val) => !isFileProvided(val) || isValidFileType(val),
       "Only PDF, JPG, JPEG, and PNG files are allowed.",
     )
-    .refine((val) => isValidFileSize(val), "File size must not exceed 5 MB."),
+    .refine(
+      (val) => !isFileProvided(val) || isValidFileSize(val),
+      "File size must not exceed 5 MB.",
+    ),
 });
 
 // ─── STEP 2 SCHEMA — Personal & KYC ──────────────────────────────────────────
@@ -285,12 +289,16 @@ export const step2BaseObject = z.object({
     .refine((val) => isValidFileSize(val), "File size must not exceed 5 MB."),
   photo: z
     .any()
-    .refine((val) => isFileProvided(val), "Passport photo is required")
+    .optional()
+    .nullable()
     .refine(
-      (val) => isValidFileType(val),
+      (val) => !isFileProvided(val) || isValidFileType(val),
       "Only PDF, JPG, JPEG, and PNG files are allowed.",
     )
-    .refine((val) => isValidFileSize(val), "File size must not exceed 5 MB."),
+    .refine(
+      (val) => !isFileProvided(val) || isValidFileSize(val),
+      "File size must not exceed 5 MB.",
+    ),
   constitutionType: z.string().optional(),
   additionalPartners: z.array(additionalPartnerSchema).optional().default([]),
 });
