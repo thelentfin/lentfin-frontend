@@ -329,9 +329,10 @@ export default function CustomerApplicationsList() {
         subDsaCode.includes(query);
 
       const matchesStatus =
-        statusFilter === "ALL" ||
-        rawStatus === statusFilter.toUpperCase() ||
-        (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
+        statusFilter === "ALL"
+          ? rawStatus !== "REJECTED"
+          : rawStatus === statusFilter.toUpperCase() ||
+            (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
 
       const itemBank = (loan_case.bank || item.bank_name || "").trim();
       const matchesBank =
@@ -423,9 +424,10 @@ export default function CustomerApplicationsList() {
         subDsaCode.includes(query);
 
       const matchesStatus =
-        statusFilter === "ALL" ||
-        rawStatus === statusFilter.toUpperCase() ||
-        (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
+        statusFilter === "ALL"
+          ? rawStatus !== "REJECTED"
+          : rawStatus === statusFilter.toUpperCase() ||
+            (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
 
       const itemBank = (item.bank_name || "").trim();
       const matchesBank =
@@ -1684,7 +1686,7 @@ export default function CustomerApplicationsList() {
                       itemPayment.corporate_rate !== null && itemPayment.corporate_rate !== undefined
                         ? Number(itemPayment.corporate_rate)
                         : (loan_case.bank_benchmark_rate !== null && loan_case.bank_benchmark_rate !== undefined && Number(loan_case.bank_benchmark_rate) > 0
-                            ? Number(loan_case.bank_benchmark_rate)
+                            ? Math.round(((Number(loan_case.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
                             : null);
 
                     const corpAmount =
@@ -1894,7 +1896,7 @@ export default function CustomerApplicationsList() {
                   itemPayment.corporate_rate !== null && itemPayment.corporate_rate !== undefined
                     ? Number(itemPayment.corporate_rate)
                     : (loan_case.bank_benchmark_rate !== null && loan_case.bank_benchmark_rate !== undefined && Number(loan_case.bank_benchmark_rate) > 0
-                        ? Number(loan_case.bank_benchmark_rate)
+                        ? Math.round(((Number(loan_case.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
                         : null);
 
                 const corpAmount =

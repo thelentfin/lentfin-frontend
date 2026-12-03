@@ -200,9 +200,10 @@ export default function CustomerManagement({
         pddFilter === "ALL" || pddStatus.includes(pddFilter.toUpperCase());
 
       const matchesStatus =
-        statusFilter === "ALL" ||
-        rawStatus === statusFilter.toUpperCase() ||
-        (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED" || rawStatus === "VERIFIED"));
+        statusFilter === "ALL"
+          ? rawStatus !== "REJECTED"
+          : rawStatus === statusFilter.toUpperCase() ||
+            (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED" || rawStatus === "VERIFIED"));
 
       const matchesBank =
         bankFilter === "ALL" || (cust.bank || "").toLowerCase() === bankFilter.toLowerCase();
@@ -234,9 +235,10 @@ export default function CustomerManagement({
         subDsa.includes(query);
 
       const matchesStatus =
-        statusFilter === "ALL" ||
-        rawStatus === statusFilter.toUpperCase() ||
-        (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED" || rawStatus === "VERIFIED"));
+        statusFilter === "ALL"
+          ? rawStatus !== "REJECTED"
+          : rawStatus === statusFilter.toUpperCase() ||
+            (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED" || rawStatus === "VERIFIED"));
 
       const matchesBank =
         bankFilter === "ALL" || (cust.bank || cust.bank_name || "").toLowerCase() === bankFilter.toLowerCase();

@@ -169,12 +169,14 @@ export default function DSAUserViewModal({ user, onClose }) {
         let rejected = 0;
 
         matchingCases.forEach((c) => {
-          totalSanction += c.sanction_amount;
-          totalDisbursement += c.disbursement_amount;
-
           const isAccepted = ["ACCEPTED", "APPROVED", "VERIFIED"].includes(c.status);
           const isPending = ["SUBMITTED", "PENDING", "UNDER_REVIEW", "UNDER REVIEW"].includes(c.status);
           const isRejected = c.status === "REJECTED";
+
+          if (!isRejected) {
+            totalSanction += c.sanction_amount;
+            totalDisbursement += c.disbursement_amount;
+          }
 
           if (isAccepted) {
             accepted += 1;

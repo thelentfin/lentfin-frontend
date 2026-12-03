@@ -622,13 +622,10 @@ export default function CustomerApplicationDetailsModal({
   }, [disbursement, paymentData.payment, loan_case, item]);
 
   const effectiveRateNum = useMemo(() => {
-    return Number(
-      corporateRate ||
-      paymentData.payment?.corporate_rate ||
-      loan_case?.bank_benchmark_rate ||
-      loanCaseDetailData.caseData?.bank_benchmark_rate ||
-      0
-    );
+    if (corporateRate) return Number(corporateRate);
+    if (paymentData.payment?.corporate_rate) return Number(paymentData.payment.corporate_rate);
+    const benchmark = loan_case?.bank_benchmark_rate || loanCaseDetailData.caseData?.bank_benchmark_rate;
+    return benchmark ? Math.round(((Number(benchmark) * 95) / 100) * 10000) / 10000 : 0;
   }, [corporateRate, paymentData.payment, loan_case, loanCaseDetailData.caseData]);
 
   const calculatedCorpInflow = useMemo(() => {
