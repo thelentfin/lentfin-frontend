@@ -359,7 +359,11 @@ export default function AdminDashboardPage() {
 
       const paymentPct = Number(lc.payment_percentage || 0.85);
       const comm = Number(lc.payment_amount || Math.round((baseAmount * paymentPct) / 100));
-      const corpRate = lc.corporate_rate ? Number(lc.corporate_rate) : (lc.payout_percentage ? Number(lc.payout_percentage) : null);
+      const corpRate = lc.corporate_rate
+        ? Number(lc.corporate_rate)
+        : lc.bank_benchmark_rate && Number(lc.bank_benchmark_rate) > 0
+        ? Math.round(((Number(lc.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
+        : (lc.payout_percentage ? Number(lc.payout_percentage) : null);
       const corpInflow = corpRate ? Math.round(((baseAmount * corpRate) / 100) * 100) / 100 : 0;
       const corpRec = Number(lc.corporate_received_amount || 0);
 

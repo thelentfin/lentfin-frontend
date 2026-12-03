@@ -1686,7 +1686,7 @@ export default function CustomerApplicationsList() {
                       itemPayment.corporate_rate !== null && itemPayment.corporate_rate !== undefined
                         ? Number(itemPayment.corporate_rate)
                         : (loan_case.bank_benchmark_rate !== null && loan_case.bank_benchmark_rate !== undefined && Number(loan_case.bank_benchmark_rate) > 0
-                            ? Number(loan_case.bank_benchmark_rate)
+                            ? Math.round(((Number(loan_case.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
                             : null);
 
                     const corpAmount =
@@ -1896,7 +1896,7 @@ export default function CustomerApplicationsList() {
                   itemPayment.corporate_rate !== null && itemPayment.corporate_rate !== undefined
                     ? Number(itemPayment.corporate_rate)
                     : (loan_case.bank_benchmark_rate !== null && loan_case.bank_benchmark_rate !== undefined && Number(loan_case.bank_benchmark_rate) > 0
-                        ? Number(loan_case.bank_benchmark_rate)
+                        ? Math.round(((Number(loan_case.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
                         : null);
 
                 const corpAmount =

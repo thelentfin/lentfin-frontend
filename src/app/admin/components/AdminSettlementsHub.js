@@ -435,12 +435,12 @@ export default function AdminSettlementsHub() {
         dsaCommissionAmount = Math.round((baseAmount * dsaCommissionRate) / 100);
       }
 
-      // Dynamic Corporate Rate (Prioritize payment corporate_rate, fallback to bank benchmark rate from Bank Master)
+      // Dynamic Corporate Rate (Prioritize payment corporate_rate, fallback to 95% of bank benchmark rate from Bank Master)
       const effectiveRate =
         p?.corporate_rate !== null && p?.corporate_rate !== undefined && p?.corporate_rate !== ""
           ? Number(p.corporate_rate)
           : c.bank_benchmark_rate !== null && c.bank_benchmark_rate !== undefined && Number(c.bank_benchmark_rate) > 0
-          ? Number(c.bank_benchmark_rate)
+          ? Math.round(((Number(c.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
           : null;
 
       const hasCorporateRate = effectiveRate !== null && !isNaN(effectiveRate);
