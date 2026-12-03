@@ -384,6 +384,8 @@ export default function DsaAnalyticsUI({
     let totalSanctionVal = dashboardSummary?.totalSanctionAmount;
     if (totalSanctionVal === undefined || totalSanctionVal === null) {
       totalSanctionVal = loanCases.reduce((sum, c) => {
+        const s = String(c.status || "").toLowerCase().trim();
+        if (["rejected", "cancelled", "declined"].includes(s)) return sum;
         const raw = String(c.sanction_amount || c.sanctionAmount || "").replace(/[^0-9.]/g, "");
         return sum + (parseFloat(raw) || 0);
       }, 0);
@@ -394,6 +396,8 @@ export default function DsaAnalyticsUI({
     let totalDisbursedVal = dashboardSummary?.totalDisbursedAmount;
     if (totalDisbursedVal === undefined || totalDisbursedVal === null) {
       totalDisbursedVal = loanCases.reduce((sum, c) => {
+        const s = String(c.status || "").toLowerCase().trim();
+        if (["rejected", "cancelled", "declined"].includes(s)) return sum;
         const raw = String(
           c.rawDisbursementAmount || c.disbursement_amount || c.disbursementAmount || ""
         ).replace(/[^0-9.]/g, "");
@@ -516,6 +520,8 @@ export default function DsaAnalyticsUI({
 
     if (Array.isArray(loanCases)) {
       loanCases.forEach((lc) => {
+        const s = String(lc.status || "").toLowerCase().trim();
+        if (["rejected", "cancelled", "declined"].includes(s)) return;
         totalDisbursed += Number(lc.disbursement_amount || lc.disbursementAmount || 0);
         totalPaid += Number(lc.total_paid || lc.totalPaid || 0);
       });
@@ -728,6 +734,9 @@ export default function DsaAnalyticsUI({
     let stdCases = 0, stdDisb = 0, stdComm = 0;
 
     loanCases.forEach((lc) => {
+      const s = String(lc.status || "").toLowerCase().trim();
+      if (["rejected", "cancelled", "declined"].includes(s)) return;
+
       const opt = String(lc.paymentType || lc.payment_option || lc.paymentOption || "");
       const isSpot =
         opt.includes("48") ||
@@ -775,6 +784,8 @@ export default function DsaAnalyticsUI({
     // Fallback grouping from loanCases
     const bMap = {};
     loanCases.forEach((lc) => {
+      const s = String(lc.status || "").toLowerCase().trim();
+      const isRejected = ["rejected", "cancelled", "declined"].includes(s);
       const bName = lc.bank || lc.bank_name || "Partner Bank";
       if (!bMap[bName]) {
         bMap[bName] = {
@@ -786,10 +797,11 @@ export default function DsaAnalyticsUI({
         };
       }
       bMap[bName].totalCases += 1;
-      bMap[bName].totalSanction += Number(lc.rawSanctionAmount || lc.sanction_amount || 0);
-      bMap[bName].totalDisbursed += Number(lc.rawDisbursementAmount || lc.disbursement_amount || 0);
+      if (!isRejected) {
+        bMap[bName].totalSanction += Number(lc.rawSanctionAmount || lc.sanction_amount || 0);
+        bMap[bName].totalDisbursed += Number(lc.rawDisbursementAmount || lc.disbursement_amount || 0);
+      }
 
-      const s = String(lc.status || "").toLowerCase().trim();
       if (["accepted", "approved", "verified"].includes(s)) {
         bMap[bName].approvedCases += 1;
       }

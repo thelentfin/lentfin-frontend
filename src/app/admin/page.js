@@ -347,6 +347,10 @@ export default function AdminDashboardPage() {
     let totalSanc = 0;
 
     loanCasesData.forEach((lc) => {
+      const status = String(lc.status || "").toUpperCase().trim();
+      const isRejected = ["REJECTED", "CANCELLED", "DECLINED"].includes(status);
+      if (isRejected) return;
+
       const sanctionAmt = Number(lc.sanction_amount || 0);
       const disbAmt = Number(lc.disbursement_amount || 0);
       const baseAmount = disbAmt > 0 ? disbAmt : sanctionAmt;
@@ -363,7 +367,7 @@ export default function AdminDashboardPage() {
       recInflow += corpRec;
       pendInflow += Math.max(0, corpInflow - corpRec);
       totalPayout += comm;
-      if (["ACCEPTED", "APPROVED", "VERIFIED"].includes(String(lc.status || "").toUpperCase())) {
+      if (["ACCEPTED", "APPROVED", "VERIFIED"].includes(status)) {
         paidPayout += comm;
       } else {
         pendPayout += comm;

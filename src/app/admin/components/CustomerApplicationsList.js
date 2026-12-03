@@ -329,9 +329,10 @@ export default function CustomerApplicationsList() {
         subDsaCode.includes(query);
 
       const matchesStatus =
-        statusFilter === "ALL" ||
-        rawStatus === statusFilter.toUpperCase() ||
-        (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
+        statusFilter === "ALL"
+          ? rawStatus !== "REJECTED"
+          : rawStatus === statusFilter.toUpperCase() ||
+            (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
 
       const itemBank = (loan_case.bank || item.bank_name || "").trim();
       const matchesBank =
@@ -423,9 +424,10 @@ export default function CustomerApplicationsList() {
         subDsaCode.includes(query);
 
       const matchesStatus =
-        statusFilter === "ALL" ||
-        rawStatus === statusFilter.toUpperCase() ||
-        (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
+        statusFilter === "ALL"
+          ? rawStatus !== "REJECTED"
+          : rawStatus === statusFilter.toUpperCase() ||
+            (statusFilter === "ACCEPTED" && (rawStatus === "ACCEPTED" || rawStatus === "APPROVED"));
 
       const itemBank = (item.bank_name || "").trim();
       const matchesBank =
