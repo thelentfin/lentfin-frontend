@@ -271,6 +271,8 @@ export default function CommissionSettlementHub() {
     let standardCommission = 0;
 
     cases.forEach((c) => {
+      if (c.isRejected) return;
+
       totalSanction += c.sanction_amount;
       totalDisbursed += c.disbursement_amount;
 

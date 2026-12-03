@@ -435,12 +435,12 @@ export default function AdminSettlementsHub() {
         dsaCommissionAmount = Math.round((baseAmount * dsaCommissionRate) / 100);
       }
 
-      // Dynamic Corporate Rate (Prioritize payment corporate_rate, fallback to bank benchmark rate from Bank Master)
+      // Dynamic Corporate Rate (Prioritize payment corporate_rate, fallback to 95% of bank benchmark rate from Bank Master)
       const effectiveRate =
         p?.corporate_rate !== null && p?.corporate_rate !== undefined && p?.corporate_rate !== ""
           ? Number(p.corporate_rate)
           : c.bank_benchmark_rate !== null && c.bank_benchmark_rate !== undefined && Number(c.bank_benchmark_rate) > 0
-          ? Number(c.bank_benchmark_rate)
+          ? Math.round(((Number(c.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
           : null;
 
       const hasCorporateRate = effectiveRate !== null && !isNaN(effectiveRate);
@@ -540,13 +540,13 @@ export default function AdminSettlementsHub() {
     });
   }, [rawCases, paymentsMap, disbursementsMap]);
 
-  // Separate cases by category
+  // Separate cases by category (exclude rejected cases from active settlements)
   const generalCases = useMemo(() => {
-    return cases.filter((c) => !c.isCarLoan);
+    return cases.filter((c) => !c.isCarLoan && !c.isRejected);
   }, [cases]);
 
   const carLoanCases = useMemo(() => {
-    return cases.filter((c) => c.isCarLoan);
+    return cases.filter((c) => c.isCarLoan && !c.isRejected);
   }, [cases]);
 
   // Active cases for the currently selected tab
@@ -568,8 +568,12 @@ export default function AdminSettlementsHub() {
     let pendingAdminProfit = 0;
     let fullySettledCount = 0;
     let pendingRecoveryCount = 0;
+    let activeCasesCount = 0;
 
     cases.forEach((c) => {
+      if (c.isRejected) return;
+
+      activeCasesCount += 1;
       totalVolume += c.baseAmount;
       totalBankInflow += c.corporateInflowAmount || 0;
       totalCorporateReceived += c.corporateReceivedAmount || 0;
@@ -608,7 +612,7 @@ export default function AdminSettlementsHub() {
       averageMargin,
       fullySettledCount,
       pendingRecoveryCount,
-      totalCasesCount: cases.length,
+      totalCasesCount: activeCasesCount,
       paidCasesCount: cases.filter((c) => c.isAccepted).length,
       pendingCasesCount: cases.filter((c) => !c.isAccepted && !c.isRejected).length,
     };

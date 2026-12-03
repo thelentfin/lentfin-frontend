@@ -521,10 +521,13 @@ export default function AdminAnalyticsUI({
       totalDisbursed = 0;
       totalCommission = 0;
       loanCases.forEach((lc) => {
+        const s = String(lc.status || "").toLowerCase().trim();
+        const isRejected = ["rejected", "cancelled", "declined"].includes(s);
+        if (isRejected) return;
+
         totalSanctioned += Number(lc.sanction_amount || 0);
         totalDisbursed += Number(lc.disbursement_amount || 0);
 
-        const s = String(lc.status || "").toLowerCase().trim();
         if (["accepted", "approved", "verified"].includes(s)) {
           totalCommission += getCaseCommission(lc);
         }
@@ -548,6 +551,9 @@ export default function AdminAnalyticsUI({
     const cases = Array.isArray(loanCases) ? loanCases : [];
 
     const getCaseMargin = (c) => {
+      const s = String(c.status || "").toLowerCase().trim();
+      if (["rejected", "cancelled", "declined"].includes(s)) return 0;
+
       let m = Number(c.netProfitSpread || 0);
       if (!m) {
         const vol = Number(c.disbursement_amount || c.sanction_amount || c.baseAmount || 0);
@@ -603,9 +609,12 @@ export default function AdminAnalyticsUI({
         const match = months.find((m) => m.key === key);
         if (match) {
           match.count += 1;
-          const vol = Number(c.disbursement_amount || c.sanction_amount || 0);
-          match.volume += vol;
-          match.margin += getCaseMargin(c);
+          const s = String(c.status || "").toLowerCase().trim();
+          if (!["rejected", "cancelled", "declined"].includes(s)) {
+            const vol = Number(c.disbursement_amount || c.sanction_amount || 0);
+            match.volume += vol;
+            match.margin += getCaseMargin(c);
+          }
         }
       });
 
@@ -654,9 +663,12 @@ export default function AdminAnalyticsUI({
         const match = weeks.find((w) => c.dateObj >= w.startDate && c.dateObj <= w.endDate);
         if (match) {
           match.count += 1;
-          const vol = Number(c.disbursement_amount || c.sanction_amount || 0);
-          match.volume += vol;
-          match.margin += getCaseMargin(c);
+          const s = String(c.status || "").toLowerCase().trim();
+          if (!["rejected", "cancelled", "declined"].includes(s)) {
+            const vol = Number(c.disbursement_amount || c.sanction_amount || 0);
+            match.volume += vol;
+            match.margin += getCaseMargin(c);
+          }
         }
       });
 
@@ -690,9 +702,12 @@ export default function AdminAnalyticsUI({
         const match = years.find((y) => y.key === yStr);
         if (match) {
           match.count += 1;
-          const vol = Number(c.disbursement_amount || c.sanction_amount || 0);
-          match.volume += vol;
-          match.margin += getCaseMargin(c);
+          const s = String(c.status || "").toLowerCase().trim();
+          if (!["rejected", "cancelled", "declined"].includes(s)) {
+            const vol = Number(c.disbursement_amount || c.sanction_amount || 0);
+            match.volume += vol;
+            match.margin += getCaseMargin(c);
+          }
         }
       });
 
@@ -702,15 +717,16 @@ export default function AdminAnalyticsUI({
     return [];
   }, [loanCases, viewBy]);
 
-  // Total volume across all loan cases
+  // Total volume across all loan cases (exclude rejected)
   const totalVolume = useMemo(() => {
-    if (dashboardSummary?.totalDisbursedAmount || dashboardSummary?.totalSanctionedAmount) {
+    if (dashboardSummary?.totalDisbursedAmount !== undefined || dashboardSummary?.totalSanctionedAmount !== undefined) {
       return Number(dashboardSummary.totalDisbursedAmount || dashboardSummary.totalSanctionedAmount || 0);
     }
-    return loanCases.reduce(
-      (sum, c) => sum + Number(c.disbursement_amount || c.sanction_amount || 0),
-      0
-    );
+    return loanCases.reduce((sum, c) => {
+      const s = String(c.status || "").toLowerCase().trim();
+      if (["rejected", "cancelled", "declined"].includes(s)) return sum;
+      return sum + Number(c.disbursement_amount || c.sanction_amount || 0);
+    }, 0);
   }, [dashboardSummary, loanCases]);
 
   // Total net margin across all loan cases
@@ -790,10 +806,14 @@ export default function AdminAnalyticsUI({
           accepted_count: 0,
         };
       }
-      stats[dName].count += 1;
-      stats[dName].volume += baseVol;
-
       const s = String(lc.status || "").toLowerCase().trim();
+      const isRejected = ["rejected", "cancelled", "declined"].includes(s);
+
+      stats[dName].count += 1;
+      if (!isRejected) {
+        stats[dName].volume += baseVol;
+      }
+
       if (["accepted", "approved", "verified"].includes(s)) {
         stats[dName].commission += getCaseCommission(lc);
         stats[dName].accepted_count += 1;
@@ -854,6 +874,8 @@ export default function AdminAnalyticsUI({
     const stats = {};
     let totalVol = 0;
     loanCases.forEach((lc) => {
+      const s = String(lc.status || "").toLowerCase().trim();
+      if (["rejected", "cancelled", "declined"].includes(s)) return;
       const bName = (lc.bank_name || "Direct / Unassigned").trim();
       const vol = Number(lc.disbursement_amount || lc.sanction_amount || 0);
       if (!stats[bName]) {
@@ -889,6 +911,8 @@ export default function AdminAnalyticsUI({
     const stats = {};
     let totalVol = 0;
     loanCases.forEach((lc) => {
+      const s = String(lc.status || "").toLowerCase().trim();
+      if (["rejected", "cancelled", "declined"].includes(s)) return;
       const pName = (lc.product_name || "Uncategorized").trim();
       const vol = Number(lc.disbursement_amount || lc.sanction_amount || 0);
       if (!stats[pName]) {
@@ -954,9 +978,12 @@ export default function AdminAnalyticsUI({
         const key = `${c.dateObj.getFullYear()}-${String(c.dateObj.getMonth() + 1).padStart(2, "0")}`;
         const match = months.find((m) => m.key === key);
         if (match) {
-          const disb = Number(c.disbursement_amount || c.sanction_amount || 0);
-          match.disbursed += disb;
-          match.spread += getCaseCommission(c) || Math.round(disb * 0.009);
+          const s = String(c.status || "").toLowerCase().trim();
+          if (!["rejected", "cancelled", "declined"].includes(s)) {
+            const disb = Number(c.disbursement_amount || c.sanction_amount || 0);
+            match.disbursed += disb;
+            match.spread += getCaseCommission(c) || Math.round(disb * 0.009);
+          }
           match.count += 1;
         }
       });
@@ -997,9 +1024,12 @@ export default function AdminAnalyticsUI({
       validCases.forEach((c) => {
         const match = weeks.find((w) => c.dateObj >= w.startDate && c.dateObj <= w.endDate);
         if (match) {
-          const disb = Number(c.disbursement_amount || c.sanction_amount || 0);
-          match.disbursed += disb;
-          match.spread += getCaseCommission(c) || Math.round(disb * 0.009);
+          const s = String(c.status || "").toLowerCase().trim();
+          if (!["rejected", "cancelled", "declined"].includes(s)) {
+            const disb = Number(c.disbursement_amount || c.sanction_amount || 0);
+            match.disbursed += disb;
+            match.spread += getCaseCommission(c) || Math.round(disb * 0.009);
+          }
           match.count += 1;
         }
       });
@@ -1027,9 +1057,12 @@ export default function AdminAnalyticsUI({
         const yStr = String(c.dateObj.getFullYear());
         const match = years.find((y) => y.key === yStr);
         if (match) {
-          const disb = Number(c.disbursement_amount || c.sanction_amount || 0);
-          match.disbursed += disb;
-          match.spread += getCaseCommission(c) || Math.round(disb * 0.009);
+          const s = String(c.status || "").toLowerCase().trim();
+          if (!["rejected", "cancelled", "declined"].includes(s)) {
+            const disb = Number(c.disbursement_amount || c.sanction_amount || 0);
+            match.disbursed += disb;
+            match.spread += getCaseCommission(c) || Math.round(disb * 0.009);
+          }
           match.count += 1;
         }
       });

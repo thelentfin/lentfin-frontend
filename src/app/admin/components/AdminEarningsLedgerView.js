@@ -73,6 +73,7 @@ export default function AdminEarningsLedgerView({
   // This enables dynamic cross-referencing so every dropdown only shows options that co-exist with the other selected filters.
   const matchesFiltersExcept = useCallback(
     (c, ignoreKey = null) => {
+      if (c.isRejected) return false;
       // 1. Date filter
       const caseDate = c.disbursement_date || c.created_at;
       if (caseDate) {
@@ -265,6 +266,7 @@ export default function AdminEarningsLedgerView({
   // Filter cases strictly by Date Picker + Dropdown Filters + Search Query
   const filteredCases = useMemo(() => {
     return cases.filter((c) => {
+      if (c.isRejected) return false;
       // 1. Partner Filter
       if (selectedDsa !== "ALL" && c.dsa_name?.trim() !== selectedDsa) {
         return false;
