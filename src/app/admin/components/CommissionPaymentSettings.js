@@ -295,7 +295,7 @@ export default function CommissionPaymentSettings() {
       return;
     }
 
-    // Validation: If selectedUser is a Sub-DSA, rates must be strictly lesser than Master DSA
+    // Validation: If selectedUser is a Sub-DSA, rates cannot exceed Master DSA rate
     if (selectedUser.referred_by_dsa_id) {
       const parentId = selectedUser.referred_by_dsa_id;
       const parentRates = payoutRates[parentId]?.[selectedBank.id] || {};
@@ -313,9 +313,9 @@ export default function CommissionPaymentSettings() {
             setIsSavingRates(false);
             return;
           }
-          if (subRate >= masterRate) {
+          if (subRate > masterRate) {
             toast.error(
-              `Sub-DSA rate (${subRate}%) for '${prod.product_name}' must be strictly lesser than Master DSA '${masterName}'s rate (${masterRate}%). It cannot be equal or higher.`
+              `Sub-DSA rate (${subRate}%) for '${prod.product_name}' cannot be higher than Master DSA '${masterName}'s rate (${masterRate}%).`
             );
             setIsSavingRates(false);
             return;
