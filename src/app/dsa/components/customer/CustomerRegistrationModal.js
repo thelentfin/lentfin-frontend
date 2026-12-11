@@ -389,13 +389,13 @@ export default function CustomerRegistrationModal({
 
           // When Sub-DSA is selected and configured
           if (watchedSubDsaId && subDsaRateVal !== null) {
-            // Validation: Sub-DSA rate must be strictly less than Master DSA rate
-            if (subDsaRateVal >= resolvedMasterRate) {
+            // Validation: Sub-DSA rate cannot be higher than Master DSA rate
+            if (subDsaRateVal > resolvedMasterRate) {
               const subDsaName = selectedSubDsaObj?.name || "Sub-DSA";
               setCustomPayoutRate(0);
               setSubDsaPayoutRate(null);
               setCustomRateError(
-                `⚠️ Invalid Rate Configuration: ${subDsaName} payout rate (${subDsaRateVal.toFixed(2)}%) cannot be equal to or higher than Master DSA payout rate (${resolvedMasterRate.toFixed(2)}%). Master DSA margin must be positive. Please adjust in Admin Settings.`
+                `⚠️ Invalid Rate Configuration: ${subDsaName} payout rate (${subDsaRateVal.toFixed(2)}%) cannot be higher than Master DSA payout rate (${resolvedMasterRate.toFixed(2)}%). Please adjust in Admin Settings.`
               );
               setValue("customPayoutRate", 0);
               setValue("paymentType", "");

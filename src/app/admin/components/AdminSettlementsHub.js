@@ -1132,46 +1132,10 @@ export default function AdminSettlementsHub() {
 
       {/* FILTER & SEARCH BAR (UNIFIED SAAS CONTROL BAR) */}
       <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 shadow-2xs space-y-3">
-        {/* Tier 1: Segmented Tab Filters */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar text-xs border-b border-slate-100 pb-2.5">
-          {[
-            { id: "ALL", label: "All Settlements", count: activeTabCases.length },
-            { id: "PAID", label: "Unlocked / Paid", count: activeTabCases.filter((c) => c.isAccepted).length, badgeColor: "bg-emerald-50 text-emerald-700" },
-            { id: "PENDING", label: "Pending Review", count: activeTabCases.filter((c) => !c.isAccepted && !c.isRejected).length, badgeColor: "bg-amber-50 text-amber-700" },
-            { id: "SPOT", label: "Spot 48h (0.85%)", count: activeTabCases.filter((c) => c.isSpot).length },
-            { id: "STANDARD", label: "Standard 5d (0.90%)", count: activeTabCases.filter((c) => !c.isSpot).length },
-          ].map((tab) => {
-            const isActive = activeFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveFilter(tab.id)}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all cursor-pointer ${
-                  isActive
-                    ? "bg-[#B063FF] text-white shadow-2xs font-semibold"
-                    : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/60"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
-                    isActive
-                      ? "bg-white/25 text-white"
-                      : tab.badgeColor || "bg-white text-slate-700 border border-slate-200"
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Tier 2: Search Input, Period Cycle Selectors, Sort & Reset */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        {/* Row 1: Search Bar + Sort + Reset */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
           {/* Search Bar */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1">
             <svg
               className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
               fill="none"
@@ -1185,9 +1149,9 @@ export default function AdminSettlementsHub() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by case #, DSA partner, customer, bank..."
-              className="w-full pl-9 pr-16 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#B063FF] focus:border-[#B063FF] transition-all"
+              className="w-full h-9 pl-9 pr-14 text-xs rounded-lg border border-slate-200 bg-slate-50/50 focus:bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#B063FF] focus:border-[#B063FF] transition-all"
             />
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
               {searchQuery ? (
                 <button
                   type="button"
@@ -1197,58 +1161,26 @@ export default function AdminSettlementsHub() {
                   &times;
                 </button>
               ) : (
-                <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[9px] font-semibold text-slate-400 bg-slate-50 border border-slate-200 rounded">
+                <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[9px] font-semibold text-slate-400 bg-white border border-slate-200 rounded">
                   /
                 </kbd>
               )}
             </div>
           </div>
 
-          {/* Period Cycles & Sort controls */}
-          <div className="flex items-center gap-2.5 flex-wrap justify-between md:justify-end">
-            {/* Quick Period Buttons */}
-            <div className="flex items-center gap-1 flex-wrap">
-              {[
-                { id: "ALL", label: "All Time" },
-                { id: "THIS_MONTH", label: "This Month" },
-                { id: "LAST_30_DAYS", label: "Last 30 Days" },
-                { id: "PENDING_RECOVERY", label: "⚡ Inflow Due", highlight: true },
-              ].map((d) => {
-                const isSelected = dateFilter === d.id;
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setDateFilter(d.id)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                      isSelected
-                        ? "bg-slate-900 text-white font-semibold shadow-2xs"
-                        : d.highlight
-                        ? "bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"
-                        : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80"
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                );
-              })}
-            </div>
+          {/* Sort Dropdown & Reset */}
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[#B063FF] focus:border-[#B063FF] cursor-pointer shadow-2xs"
+            >
+              <option value="NEWEST">Newest First</option>
+              <option value="PROFIT_DESC">Highest Profit Spread</option>
+              <option value="AMOUNT_DESC">Highest Volume</option>
+              <option value="DSA_DESC">Highest DSA Commission</option>
+            </select>
 
-            {/* Sort Dropdown */}
-            <div className="flex items-center gap-1.5">
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-700 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-[#B063FF] focus:border-[#B063FF] cursor-pointer shadow-2xs"
-              >
-                <option value="NEWEST">Newest First</option>
-                <option value="PROFIT_DESC">Highest Profit Spread</option>
-                <option value="AMOUNT_DESC">Highest Volume</option>
-                <option value="DSA_DESC">Highest DSA Commission</option>
-              </select>
-            </div>
-
-            {/* Reset Filters Link */}
             {(searchQuery || activeFilter !== "ALL" || dateFilter !== "ALL") && (
               <button
                 type="button"
@@ -1257,11 +1189,76 @@ export default function AdminSettlementsHub() {
                   setActiveFilter("ALL");
                   setDateFilter("ALL");
                 }}
-                className="text-purple-700 hover:text-purple-900 font-semibold text-[11px] hover:underline cursor-pointer"
+                className="h-9 px-2.5 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
               >
                 ✕ Reset
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Row 2: All Direct Filter Buttons in One Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 text-xs">
+          {/* Status Filter Buttons */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { id: "ALL", label: "All Settlements", count: activeTabCases.length },
+              { id: "PAID", label: "Unlocked / Paid", count: activeTabCases.filter((c) => c.isAccepted).length, badgeColor: "bg-emerald-50 text-emerald-700" },
+              { id: "PENDING", label: "Pending Review", count: activeTabCases.filter((c) => !c.isAccepted && !c.isRejected).length, badgeColor: "bg-amber-50 text-amber-700" },
+            ].map((tab) => {
+              const isActive = activeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveFilter(tab.id)}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-[#B063FF] text-white shadow-2xs font-semibold"
+                      : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/60"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
+                      isActive
+                        ? "bg-white/25 text-white"
+                        : tab.badgeColor || "bg-white text-slate-700 border border-slate-200"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Period & Recovery Quick Filter Buttons */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { id: "ALL", label: "All Time" },
+              { id: "THIS_MONTH", label: "This Month" },
+              { id: "LAST_30_DAYS", label: "Last 30 Days" },
+              { id: "PENDING_RECOVERY", label: "⚡ Inflow Due", highlight: true },
+            ].map((d) => {
+              const isSelected = dateFilter === d.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setDateFilter(d.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    isSelected
+                      ? "bg-slate-900 text-white font-semibold shadow-2xs"
+                      : d.highlight
+                      ? "bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200"
+                      : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80"
+                  }`}
+                >
+                  {d.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -2142,15 +2139,15 @@ export default function AdminSettlementsHub() {
                     </span>
                     <span className="font-bold text-slate-400">=</span>
                     <span className="font-bold text-[#B063FF] bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                      Corporate Company Inflow (% Rate)
+                      Corporate Company Inflow (95% of Bank Master Rate)
                     </span>
                     <span className="font-bold text-slate-400">&minus;</span>
                     <span className="font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                      DSA Partner Commission (0.85% / 0.90%)
+                      DSA / Sub-DSA Commission (Configured Rate)
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 font-sans pt-1">
-                    LentFin acts as the centralized financial aggregator. Lending banks pay B2B payouts to Corporate DSA partners (e.g. Urban Money, Andromeda), who pay LentFin on negotiated dynamic rates. LentFin pays early commission to DSA partners and retains the spread as net revenue.
+                    LentFin acts as the centralized financial aggregator. Lending banks pay the Bank Master rate (e.g. 1.00%) to Corporate DSA partners (e.g. Urban Money, Endurance), who pass <strong>95%</strong> of that rate (e.g. 1.00% &times; 0.95 = 0.95%) to LentFin as Corporate Inflow. LentFin pays the configured DSA / Sub-DSA commission and retains the remaining spread as net profit.
                   </p>
                 </div>
               </div>
@@ -2260,11 +2257,11 @@ export default function AdminSettlementsHub() {
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 leading-relaxed">
-                      LentFin does <em>not</em> make DSA partners wait 30&ndash;45 days for bank reconciliation. LentFin pays the DSA commission early from working capital based on their chosen plan:
+                      LentFin does <em>not</em> make DSA partners wait 30&ndash;45 days for bank reconciliation. LentFin pays the DSA commission from working capital based on the Admin-configured Bank &amp; Product payout rates:
                     </p>
                     <ul className="text-[11px] text-slate-700 space-y-0.5 list-disc list-inside">
-                      <li><strong>Spot 48-Hour Plan:</strong> Paid within 48 hours at <strong>0.85%</strong>.</li>
-                      <li><strong>Standard 5-Day Plan:</strong> Paid within 5 days at <strong>0.90%</strong>.</li>
+                      <li><strong>Direct DSA Case:</strong> Master DSA earns their full configured Bank &amp; Product payout rate.</li>
+                      <li><strong>Sub-DSA Referral Case:</strong> Sub-DSA earns their configured rate, and Master DSA earns the remaining override spread.</li>
                     </ul>
                     <div className="pt-1 text-[10px] font-semibold text-slate-500">
                       Indicator: <span className="bg-slate-100 text-slate-700 px-1 py-0.2 rounded border border-slate-200">DSA: ✓ Paid</span> or <span className="bg-rose-50 text-rose-700 px-1 py-0.2 rounded border border-rose-200">DSA: ⏳ Unpaid</span>
@@ -2306,10 +2303,10 @@ export default function AdminSettlementsHub() {
                   <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white shadow-2xs space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-900 text-xs">
-                        Example 1: Spot 48-Hour Plan (0.85%)
+                        Example 1: Direct DSA Case (0.75% Payout)
                       </span>
                       <span className="text-[10px] font-semibold text-[#B063FF] bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
-                        Urban Money @ 1.10%
+                        Bank Master 1.00% &rarr; 0.95% Inflow
                       </span>
                     </div>
                     <div className="space-y-1.5 text-slate-600 text-[11px]">
@@ -2318,16 +2315,16 @@ export default function AdminSettlementsHub() {
                         <strong className="text-slate-900 font-mono">₹50,00,000</strong>
                       </div>
                       <div className="flex justify-between">
-                        <span>Corporate Inflow Receivable (@ 1.10%):</span>
-                        <span className="font-semibold text-purple-700 font-mono">+₹55,000</span>
+                        <span>Corporate Inflow (95% of 1.00% = 0.95%):</span>
+                        <span className="font-semibold text-purple-700 font-mono">+₹47,500</span>
                       </div>
                       <div className="flex justify-between">
-                        <span>DSA Partner Outflow (Spot 48h @ 0.85%):</span>
-                        <span className="font-semibold text-amber-700 font-mono">&minus;₹42,500</span>
+                        <span>DSA Partner Outflow (Configured @ 0.75%):</span>
+                        <span className="font-semibold text-amber-700 font-mono">&minus;₹37,500</span>
                       </div>
                       <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-xs font-bold text-emerald-700">
                         <span>LentFin Retained Net Profit:</span>
-                        <span className="font-mono">+₹12,500 (+0.25% Net Margin)</span>
+                        <span className="font-mono">+₹10,000 (+0.20% Net Margin)</span>
                       </div>
                     </div>
                   </div>
@@ -2336,10 +2333,10 @@ export default function AdminSettlementsHub() {
                   <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white shadow-2xs space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-900 text-xs">
-                        Example 2: Standard 5-Day Plan (0.90%)
+                        Example 2: Sub-DSA Case (0.50% + 0.25%)
                       </span>
                       <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                        Endurance @ 1.10%
+                        Bank Master 1.00% &rarr; 0.95% Inflow
                       </span>
                     </div>
                     <div className="space-y-1.5 text-slate-600 text-[11px]">
@@ -2348,12 +2345,12 @@ export default function AdminSettlementsHub() {
                         <strong className="text-slate-900 font-mono">₹50,00,000</strong>
                       </div>
                       <div className="flex justify-between">
-                        <span>Corporate Inflow Receivable (@ 1.10%):</span>
-                        <span className="font-semibold text-purple-700 font-mono">+₹55,000</span>
+                        <span>Corporate Inflow (95% of 1.00% = 0.95%):</span>
+                        <span className="font-semibold text-purple-700 font-mono">+₹47,500</span>
                       </div>
                       <div className="flex justify-between">
-                        <span>DSA Partner Outflow (Standard 5d @ 0.90%):</span>
-                        <span className="font-semibold text-amber-700 font-mono">&minus;₹45,000</span>
+                        <span>DSA Outflow (Sub-DSA ₹25,000 + Override ₹12,500):</span>
+                        <span className="font-semibold text-amber-700 font-mono">&minus;₹37,500</span>
                       </div>
                       <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-xs font-bold text-emerald-700">
                         <span>LentFin Retained Net Profit:</span>
@@ -2372,7 +2369,7 @@ export default function AdminSettlementsHub() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1.5">
                     <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                      <span>📄</span> General Loans (14 Products)
+                      <span>📄</span> General Loans (All Loan Products)
                     </span>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
                       Includes Home Loans, LAP, Business Loans, Personal Loans, etc. Subject to bank slabs and product payout options. Verification requires sanction letter upload.
