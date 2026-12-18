@@ -164,9 +164,11 @@ export default function AdminDashboardPage() {
             const p = paymentsByCaseId[lc.id];
             return {
               ...lc,
-              payment_amount: p?.payment_amount || lc.total_paid || 0,
+              payment_amount: p?.payment_amount !== null && p?.payment_amount !== undefined ? Number(p.payment_amount) : (lc.total_paid || 0),
               payment_option: p?.payment_option,
               payment_percentage: p?.payment_percentage,
+              corporate_amount: p?.corporate_amount ?? null,
+              corporate_rate: p?.corporate_rate ?? lc.corporate_rate ?? null,
             };
           });
           setLoanCasesData(enriched);
@@ -220,7 +222,7 @@ export default function AdminDashboardPage() {
               const p = paymentsMap[lc.id];
               return {
                 ...lc,
-                payment_amount: p?.payment_amount || lc.total_paid || 0,
+                payment_amount: p?.payment_amount !== null && p?.payment_amount !== undefined ? Number(p.payment_amount) : (lc.total_paid || 0),
                 payment_option: p?.payment_option,
                 payment_percentage: p?.payment_percentage,
               };
@@ -358,13 +360,21 @@ export default function AdminDashboardPage() {
       totalDisb += disbAmt;
 
       const paymentPct = Number(lc.payment_percentage || 0.85);
-      const comm = Number(lc.payment_amount || Math.round((baseAmount * paymentPct) / 100));
+      const comm =
+        lc.payment_amount !== null && lc.payment_amount !== undefined
+          ? Number(lc.payment_amount)
+          : Math.round((baseAmount * paymentPct) / 100);
       const corpRate = lc.corporate_rate
         ? Number(lc.corporate_rate)
         : lc.bank_benchmark_rate && Number(lc.bank_benchmark_rate) > 0
         ? Math.round(((Number(lc.bank_benchmark_rate) * 95) / 100) * 10000) / 10000
         : (lc.payout_percentage ? Number(lc.payout_percentage) : null);
-      const corpInflow = corpRate ? Math.round(((baseAmount * corpRate) / 100) * 100) / 100 : 0;
+      const corpInflow =
+        lc.corporate_amount !== null && lc.corporate_amount !== undefined
+          ? Number(lc.corporate_amount)
+          : corpRate
+          ? Math.round(((baseAmount * corpRate) / 100) * 100) / 100
+          : 0;
       const corpRec = Number(lc.corporate_received_amount || 0);
 
       totalInflow += corpInflow;
@@ -377,7 +387,7 @@ export default function AdminDashboardPage() {
         pendPayout += comm;
       }
       if (corpRate) {
-        totalProfit += Math.max(0, corpInflow - comm);
+        totalProfit += corpInflow - comm;
       }
     });
 

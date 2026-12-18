@@ -144,6 +144,18 @@ export default function CommissionSettlementHub() {
       const isRejected = ["REJECTED", "CANCELLED", "DECLINED"].includes(rawStatus);
       const isPending = !isAccepted && !isRejected;
 
+      const ledgerPaidRaw =
+        c.payout_paid_amount !== undefined && c.payout_paid_amount !== null
+          ? Number(c.payout_paid_amount)
+          : p?.payout_paid_amount !== undefined && p?.payout_paid_amount !== null
+          ? Number(p.payout_paid_amount)
+          : null;
+
+      const isPayoutReleased =
+        ledgerPaidRaw !== null
+          ? ledgerPaidRaw > 0
+          : Boolean(c.is_dsa_payout_released || Number(p?.is_dsa_payout_released) === 1);
+
       // Plan Option & Rate
       const paymentOption = String(p?.payment_option || c.payment_option || "");
       const isSpot =
@@ -152,6 +164,37 @@ export default function CommissionSettlementHub() {
         Number(c.gross_payment_percentage || p?.payment_percentage || c.payment_percentage) === 0.85;
 
       const hasSubDsa = !isSubDsa && Boolean(c.has_sub_dsa || c.sub_dsa_id || p?.sub_dsa_id);
+
+      if (!isPayoutReleased) {
+        return {
+          ...c,
+          sanction_amount: sanctionAmt,
+          disbursement_amount: disbAmt,
+          base_amount: baseAmt,
+          hasSubDsa,
+          isPayoutReleased: false,
+          payoutApprovedAmount: null,
+          payoutPaidAmount: 0,
+          payoutRemainingAmount: null,
+          payoutPaymentStatus: c.payout_payment_status || p?.payout_payment_status || "Pending",
+          isFullyPaidPayout: false,
+          grossCommissionRate: null,
+          grossCommissionAmount: null,
+          subDsaRate: null,
+          subDsaAmount: null,
+          overrideRate: null,
+          overrideAmount: null,
+          commission_rate: null,
+          commission_amount: null,
+          isAccepted,
+          isPending,
+          isRejected,
+          statusCategory: isAccepted ? "ACCEPTED" : isRejected ? "REJECTED" : "PENDING",
+          isSpot,
+          planLabel: "—",
+          voucherId: `VCH-${c.case_number ? c.case_number.replace(/[^a-zA-Z0-9]/g, "") : c.id}`,
+        };
+      }
 
       const grossCommissionRate =
         c.gross_payment_percentage !== undefined && c.gross_payment_percentage !== null && Number(c.gross_payment_percentage) > 0
@@ -165,13 +208,18 @@ export default function CommissionSettlementHub() {
           : 0;
 
       const grossCommissionAmount =
-        c.gross_payment_amount !== undefined && Number(c.gross_payment_amount) > 0
+        c.gross_payment_amount !== undefined && c.gross_payment_amount !== null
           ? Number(c.gross_payment_amount)
-          : p?.payment_amount && Number(p.payment_amount) > 0
+          : p?.payment_amount !== undefined && p?.payment_amount !== null
           ? Number(p.payment_amount)
           : baseAmt > 0
           ? Math.round((baseAmt * grossCommissionRate) / 100)
           : 0;
+
+      const effectiveGrossRate =
+        baseAmt > 0
+          ? Math.round(((grossCommissionAmount / baseAmt) * 100) * 100) / 100
+          : grossCommissionRate;
 
       const subDsaRate =
         c.sub_dsa_percentage !== undefined && c.sub_dsa_percentage !== null
@@ -189,19 +237,21 @@ export default function CommissionSettlementHub() {
           ? Math.round(((baseAmt * subDsaRate) / 100) * 100) / 100
           : 0;
 
+      const overrideAmount =
+        c.dsa_override_amount !== undefined && c.dsa_override_amount !== null
+          ? Number(c.dsa_override_amount)
+          : p?.dsa_override_amount !== undefined && p?.dsa_override_amount !== null
+          ? Number(p.dsa_override_amount)
+          : Math.max(0, Math.round((grossCommissionAmount - subDsaAmount) * 100) / 100);
+
       const overrideRate =
-        c.dsa_override_percentage !== undefined && c.dsa_override_percentage !== null
+        baseAmt > 0
+          ? Math.round(((overrideAmount / baseAmt) * 100) * 100) / 100
+          : c.dsa_override_percentage !== undefined && c.dsa_override_percentage !== null
           ? Number(c.dsa_override_percentage)
           : p?.dsa_override_percentage !== undefined && p?.dsa_override_percentage !== null
           ? Number(p.dsa_override_percentage)
-          : Math.max(0, Math.round((grossCommissionRate - subDsaRate) * 100) / 100);
-
-      const overrideAmount =
-        c.dsa_override_amount !== undefined && Number(c.dsa_override_amount) > 0
-          ? Number(c.dsa_override_amount)
-          : p?.dsa_override_amount && Number(p.dsa_override_amount) > 0
-          ? Number(p.dsa_override_amount)
-          : Math.max(0, Math.round((grossCommissionAmount - subDsaAmount) * 100) / 100);
+          : Math.max(0, Math.round((effectiveGrossRate - subDsaRate) * 100) / 100);
 
       // Commission Rate & Amount
       let commissionRate = 0;
@@ -222,13 +272,43 @@ export default function CommissionSettlementHub() {
         commissionAmount = overrideAmount;
       } else {
         // Direct DSA case: Master DSA earns full direct commission
-        commissionRate = grossCommissionRate;
+        commissionRate = effectiveGrossRate;
         commissionAmount = grossCommissionAmount;
       }
 
+      const payoutApprovedAmount =
+        c.payout_total_amount !== undefined && c.payout_total_amount !== null && Number(c.payout_total_amount) > 0
+          ? Number(c.payout_total_amount)
+          : p?.payout_total_amount !== undefined && p?.payout_total_amount !== null && Number(p.payout_total_amount) > 0
+          ? Number(p.payout_total_amount)
+          : commissionAmount;
+
+      const payoutPaidAmount =
+        ledgerPaidRaw !== null
+          ? ledgerPaidRaw
+          : commissionAmount;
+
+      const payoutRemainingAmount =
+        c.payout_remaining_amount !== undefined && c.payout_remaining_amount !== null
+          ? Number(c.payout_remaining_amount)
+          : p?.payout_remaining_amount !== undefined && p?.payout_remaining_amount !== null
+          ? Number(p.payout_remaining_amount)
+          : Math.max(0, Math.round((payoutApprovedAmount - payoutPaidAmount) * 100) / 100);
+
+      const payoutPaymentStatus =
+        c.payout_payment_status ||
+        p?.payout_payment_status ||
+        (payoutRemainingAmount <= 0 ? "Fully Paid" : "Partially Paid");
+
+      const isFullyPaidPayout =
+        payoutPaymentStatus === "Fully Paid" || payoutRemainingAmount <= 0;
+
+      // Show the actual paid amount credited by Admin on the DSA/Sub-DSA portal
+      commissionAmount = payoutPaidAmount;
+
       const planLabel = isSubDsa
         ? "Partner Referral Share"
-        : (grossCommissionRate > 0 ? `${grossCommissionRate}% Custom Rate` : "Custom Rate");
+        : (effectiveGrossRate > 0 ? `${effectiveGrossRate}% Custom Rate` : "Custom Rate");
 
       return {
         ...c,
@@ -236,7 +316,13 @@ export default function CommissionSettlementHub() {
         disbursement_amount: disbAmt,
         base_amount: baseAmt,
         hasSubDsa,
-        grossCommissionRate,
+        isPayoutReleased: true,
+        payoutApprovedAmount,
+        payoutPaidAmount,
+        payoutRemainingAmount,
+        payoutPaymentStatus,
+        isFullyPaidPayout,
+        grossCommissionRate: effectiveGrossRate,
         grossCommissionAmount,
         subDsaRate,
         subDsaAmount,
@@ -250,7 +336,10 @@ export default function CommissionSettlementHub() {
         statusCategory: isAccepted ? "ACCEPTED" : isRejected ? "REJECTED" : "PENDING",
         isSpot,
         planLabel,
-        voucherId: `VCH-${c.case_number ? c.case_number.replace(/[^a-zA-Z0-9]/g, "") : c.id}`,
+        voucherId:
+          c.payout_voucher_number ||
+          p?.payout_voucher_number ||
+          `VCH-${c.case_number ? c.case_number.replace(/[^a-zA-Z0-9]/g, "") : c.id}`,
       };
     });
   }, [rawCases, paymentsMap, disbursementsMap]);
@@ -276,28 +365,34 @@ export default function CommissionSettlementHub() {
       totalSanction += c.sanction_amount;
       totalDisbursed += c.disbursement_amount;
 
-      if (c.isAccepted) {
-        unlocked += c.commission_amount;
-      } else if (c.isPending) {
-        pending += c.commission_amount;
+      const commVal = c.isPayoutReleased ? Number(c.commission_amount || 0) : 0;
+
+      if (c.isPayoutReleased) {
+        if (c.isAccepted) {
+          unlocked += commVal;
+        } else if (c.isPending) {
+          pending += commVal;
+        }
       }
 
       if (c.isSpot) {
         spotCount += 1;
         spotVolume += c.base_amount;
-        if (c.isAccepted) spotCommission += c.commission_amount;
+        if (c.isAccepted && c.isPayoutReleased) spotCommission += commVal;
       } else {
         standardCount += 1;
         standardVolume += c.base_amount;
-        if (c.isAccepted) standardCommission += c.commission_amount;
+        if (c.isAccepted && c.isPayoutReleased) standardCommission += commVal;
       }
     });
 
+    const hasReleasedPayouts = Boolean(summary.hasReleasedPayouts) || cases.some((c) => c.isPayoutReleased);
     const finalUnlocked = summary.earnedCommission !== undefined ? Number(summary.earnedCommission) : unlocked;
     const finalPending = summary.pendingCommission !== undefined ? Number(summary.pendingCommission) : pending;
     const finalTotal = finalUnlocked + finalPending;
 
     return {
+      hasReleasedPayouts,
       unlockedCommission: finalUnlocked,
       pendingCommission: finalPending,
       totalCommission: finalTotal,
@@ -346,7 +441,7 @@ export default function CommissionSettlementHub() {
       })
       .sort((a, b) => {
         if (sortBy === "COMM_DESC") {
-          return b.commission_amount - a.commission_amount;
+          return (b.commission_amount ?? -1) - (a.commission_amount ?? -1);
         }
         if (sortBy === "AMOUNT_DESC") {
           return b.base_amount - a.base_amount;
@@ -403,7 +498,7 @@ export default function CommissionSettlementHub() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {!isSubDsa && (
+          {!isSubDsa && metrics.hasReleasedPayouts && (
             <button
               type="button"
               onClick={() => setShowEstimatorModal(true)}
@@ -487,7 +582,7 @@ export default function CommissionSettlementHub() {
           </div>
           <div>
             <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono">
-              {formatCurrency(metrics.unlockedCommission)}
+              {metrics.hasReleasedPayouts ? formatCurrency(metrics.unlockedCommission) : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
               <span>Approved disbursements</span>
@@ -506,7 +601,7 @@ export default function CommissionSettlementHub() {
           </div>
           <div>
             <div className="text-2xl font-bold tracking-tight text-slate-900 font-mono">
-              {formatCurrency(metrics.pendingCommission)}
+              {metrics.hasReleasedPayouts ? formatCurrency(metrics.pendingCommission) : "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
               <span>{cases.filter((c) => c.isPending).length} case(s) in review</span>
@@ -519,7 +614,7 @@ export default function CommissionSettlementHub() {
         <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-xs font-medium text-slate-500">
-              {isSubDsa ? "Spot 48-Hour Plan" : "Spot 48-Hour (0.85%)"}
+              Spot 48-Hour Plan
             </span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-[#B063FF] border border-purple-200">
               ⚡ 48h
@@ -532,7 +627,7 @@ export default function CommissionSettlementHub() {
             <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
               <span>{metrics.spot.count} {metrics.spot.count === 1 ? "case" : "cases"}</span>
               <span className="font-semibold text-[#B063FF] font-mono">
-                {formatCurrency(metrics.spot.commission)}
+                {metrics.hasReleasedPayouts ? formatCurrency(metrics.spot.commission) : "—"}
               </span>
             </div>
           </div>
@@ -542,7 +637,7 @@ export default function CommissionSettlementHub() {
         <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-xs font-medium text-slate-500">
-              {isSubDsa ? "Standard 5-Days Plan" : "Standard 5-Days (0.90%)"}
+              Standard 5-Days Plan
             </span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
               📈 5 Days
@@ -555,7 +650,7 @@ export default function CommissionSettlementHub() {
             <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
               <span>{metrics.standard.count} {metrics.standard.count === 1 ? "case" : "cases"}</span>
               <span className="font-semibold text-sky-600 font-mono">
-                {formatCurrency(metrics.standard.commission)}
+                {metrics.hasReleasedPayouts ? formatCurrency(metrics.standard.commission) : "—"}
               </span>
             </div>
           </div>
@@ -760,9 +855,11 @@ export default function CommissionSettlementHub() {
 
                     {/* Payout Model */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      {isSubDsa ? (
+                      {!c.isPayoutReleased ? (
+                        <span className="text-slate-400 font-mono font-semibold">—</span>
+                      ) : isSubDsa ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
-                          {c.isSpot ? "⚡ Spot 48h" : "📅 Standard 5-Days"} {c.commission_rate ? `(${c.commission_rate}%)` : ""}
+                          {c.isSpot ? "⚡ Spot 48h" : "📅 Standard 5-Days"} {c.commission_rate !== null ? `(${c.commission_rate}%)` : ""}
                         </span>
                       ) : c.hasSubDsa ? (
                         <div>
@@ -775,38 +872,58 @@ export default function CommissionSettlementHub() {
                         </div>
                       ) : c.isSpot ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
-                          ⚡ Spot (0.85%)
+                          ⚡ Spot ({c.commission_rate}%)
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200">
-                          📅 Standard (0.90%)
+                          📅 Standard ({c.commission_rate}%)
                         </span>
                       )}
                     </td>
 
-                    {/* Clean Commission Amount (No repeated formula noise) */}
+                    {/* Clean Commission Amount (Reflects actual Admin payments added) */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="font-bold text-slate-900 font-mono text-sm">
-                        {formatCurrency(c.commission_amount)}
-                      </div>
-                      {c.hasSubDsa && (
-                        <div className="text-[10px] text-slate-400 font-normal">
-                          Net override
-                        </div>
+                      {!c.isPayoutReleased ? (
+                        <div className="font-bold text-slate-400 font-mono text-sm">—</div>
+                      ) : (
+                        <>
+                          <div className="font-bold text-slate-900 font-mono text-sm">
+                            {formatCurrency(c.commission_amount)}
+                          </div>
+                          {!c.isFullyPaidPayout ? (
+                            <div className="text-[10px] text-amber-700 font-medium">
+                              of {formatCurrency(c.payoutApprovedAmount)} (Partial)
+                            </div>
+                          ) : c.hasSubDsa ? (
+                            <div className="text-[10px] text-slate-400 font-normal">
+                              Net override
+                            </div>
+                          ) : null}
+                        </>
                       )}
                     </td>
 
                     {/* Status Badge */}
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {c.isAccepted ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                          Unlocked
-                        </span>
-                      ) : c.isRejected ? (
+                      {c.isRejected ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                           <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                           Rejected
+                        </span>
+                      ) : c.isPayoutReleased && c.isFullyPaidPayout ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                          Paid & Settled
+                        </span>
+                      ) : c.isPayoutReleased ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                          Partially Paid
+                        </span>
+                      ) : c.isAccepted ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                          Payout Pending
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
@@ -847,10 +964,10 @@ export default function CommissionSettlementHub() {
           </div>
           <div className="flex items-center gap-4">
             <span>
-              Unlocked: <strong className="text-slate-800 font-mono">{formatCurrency(metrics.unlockedCommission)}</strong>
+              Unlocked: <strong className="text-slate-800 font-mono">{metrics.hasReleasedPayouts ? formatCurrency(metrics.unlockedCommission) : "—"}</strong>
             </span>
             <span>
-              In Review: <strong className="text-slate-800 font-mono">{formatCurrency(metrics.pendingCommission)}</strong>
+              In Review: <strong className="text-slate-800 font-mono">{metrics.hasReleasedPayouts ? formatCurrency(metrics.pendingCommission) : "—"}</strong>
             </span>
           </div>
         </div>
@@ -1080,7 +1197,21 @@ export default function CommissionSettlementHub() {
                   <span className="font-bold text-slate-800">{selectedVoucher.planLabel}</span>
                 </div>
 
-                {selectedVoucher.hasSubDsa ? (
+                {!selectedVoucher.isPayoutReleased ? (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Rate Applied:</span>
+                      <span className="font-bold text-slate-400 font-mono">—</span>
+                    </div>
+                    <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-sm">
+                      <span className="font-bold text-slate-900">Total Commission:</span>
+                      <span className="font-extrabold text-slate-400 font-mono text-base">—</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 pt-1">
+                      Commission percentage and payout amount will appear once Admin saves &amp; releases the DSA Payout.
+                    </p>
+                  </>
+                ) : selectedVoucher.hasSubDsa ? (
                   <>
                     <div className="flex justify-between items-center text-xs">
                       <span className="text-slate-500">Base Platform Payout:</span>
@@ -1121,7 +1252,9 @@ export default function CommissionSettlementHub() {
                     <div className="flex justify-between">
                       <span className="text-slate-500">Rate Applied:</span>
                       <span className="font-bold text-purple-800 font-mono bg-purple-50 px-1.5 py-0.2 rounded border border-purple-200">
-                        {selectedVoucher.commission_rate ? `${selectedVoucher.commission_rate}%` : "—"}
+                        {selectedVoucher.commission_rate !== null && selectedVoucher.commission_rate !== undefined
+                          ? `${selectedVoucher.commission_rate}%`
+                          : "—"}
                       </span>
                     </div>
                     <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-sm">
@@ -1136,10 +1269,10 @@ export default function CommissionSettlementHub() {
 
               {/* Settlement Realization & Amount Received Card */}
               <div className={`rounded-xl p-3.5 border shadow-2xs ${
-                selectedVoucher.isAccepted
-                  ? "bg-gradient-to-br from-emerald-50/90 to-teal-50/40 border-emerald-200"
-                  : selectedVoucher.isRejected
+                selectedVoucher.isRejected
                   ? "bg-rose-50/50 border-rose-200"
+                  : selectedVoucher.isPayoutReleased && selectedVoucher.isFullyPaidPayout
+                  ? "bg-gradient-to-br from-emerald-50/90 to-teal-50/40 border-emerald-200"
                   : "bg-amber-50/60 border-amber-200"
               }`}>
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
@@ -1147,17 +1280,19 @@ export default function CommissionSettlementHub() {
                     Settlement & Payout Realization
                   </span>
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    selectedVoucher.isAccepted
-                      ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                      : selectedVoucher.isRejected
+                    selectedVoucher.isRejected
                       ? "bg-rose-100 text-rose-800 border border-rose-300"
+                      : selectedVoucher.isPayoutReleased && selectedVoucher.isFullyPaidPayout
+                      ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
                       : "bg-amber-100 text-amber-800 border border-amber-300"
                   }`}>
-                    {selectedVoucher.isAccepted
-                      ? "✓ Paid & Settled"
-                      : selectedVoucher.isRejected
+                    {selectedVoucher.isRejected
                       ? "✕ Case Rejected"
-                      : "⏳ Pending Clearance"}
+                      : !selectedVoucher.isPayoutReleased
+                      ? "⏳ Payment Pending"
+                      : selectedVoucher.isFullyPaidPayout
+                      ? "✓ Paid & Settled"
+                      : "⏳ Partially Paid"}
                   </span>
                 </div>
 
@@ -1167,30 +1302,48 @@ export default function CommissionSettlementHub() {
                       {selectedVoucher.hasSubDsa ? "Net Payable to Master DSA:" : "Payable Commission:"}
                     </span>
                     <span className="font-mono font-bold text-slate-900">
-                      {formatCurrency(selectedVoucher.commission_amount)}
+                      {selectedVoucher.isPayoutReleased
+                        ? formatCurrency(selectedVoucher.payoutApprovedAmount)
+                        : "—"}
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center py-2 px-3 rounded-lg bg-white/95 border border-slate-200/80 shadow-2xs">
                     <div className="flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full ${selectedVoucher.isAccepted ? "bg-emerald-500" : "bg-amber-500"}`}></span>
+                      <span className={`w-2 h-2 rounded-full ${
+                        selectedVoucher.isPayoutReleased && selectedVoucher.isFullyPaidPayout
+                          ? "bg-emerald-500"
+                          : "bg-amber-500"
+                      }`}></span>
                       <span className="font-bold text-slate-800 text-xs">
                         {selectedVoucher.hasSubDsa ? "Net Amount Credited:" : "Amount Received / Credited:"}
                       </span>
                     </div>
                     <span className={`font-mono font-extrabold text-sm tabular-nums ${
-                      selectedVoucher.isAccepted ? "text-emerald-700" : "text-slate-400"
+                      !selectedVoucher.isPayoutReleased
+                        ? "text-slate-400"
+                        : selectedVoucher.isFullyPaidPayout
+                        ? "text-emerald-700"
+                        : "text-amber-700"
                     }`}>
-                      {selectedVoucher.isAccepted ? formatCurrency(selectedVoucher.commission_amount) : "₹0"}
+                      {!selectedVoucher.isPayoutReleased
+                        ? "—"
+                        : formatCurrency(selectedVoucher.payoutPaidAmount)}
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center text-[11px] pt-1">
                     <span className="text-slate-500">Outstanding Balance:</span>
                     <span className={`font-mono font-semibold ${
-                      selectedVoucher.isAccepted ? "text-slate-400" : "text-amber-700 font-bold"
+                      !selectedVoucher.isPayoutReleased || selectedVoucher.isFullyPaidPayout
+                        ? "text-slate-400"
+                        : "text-amber-700 font-bold"
                     }`}>
-                      {selectedVoucher.isAccepted ? "₹0 (Fully Cleared)" : formatCurrency(selectedVoucher.commission_amount)}
+                      {!selectedVoucher.isPayoutReleased
+                        ? "—"
+                        : selectedVoucher.isFullyPaidPayout
+                        ? "₹0 (Fully Cleared)"
+                        : `${formatCurrency(selectedVoucher.payoutRemainingAmount)} (Remaining)`}
                     </span>
                   </div>
                 </div>
@@ -1199,17 +1352,19 @@ export default function CommissionSettlementHub() {
               {/* Official Stamp */}
               <div className="flex justify-center py-0.5">
                 <div className={`px-4 py-1 rounded-md border-2 border-dashed uppercase font-extrabold tracking-widest text-[11px] transform -rotate-1 ${
-                  selectedVoucher.isAccepted
-                    ? "border-emerald-500 text-emerald-800 bg-emerald-50/70"
-                    : selectedVoucher.isRejected
+                  selectedVoucher.isRejected
                     ? "border-rose-400 text-rose-700 bg-rose-50/70"
+                    : selectedVoucher.isPayoutReleased && selectedVoucher.isFullyPaidPayout
+                    ? "border-emerald-500 text-emerald-800 bg-emerald-50/70"
                     : "border-amber-400 text-amber-800 bg-amber-50/70"
                 }`}>
-                  {selectedVoucher.isAccepted
-                    ? "★ SETTLED & CREDITED ★"
-                    : selectedVoucher.isRejected
+                  {selectedVoucher.isRejected
                     ? "✕ CLAIM REJECTED ✕"
-                    : "⏳ SETTLEMENT PENDING ⏳"}
+                    : !selectedVoucher.isPayoutReleased
+                    ? "⏳ PAYOUT PENDING ⏳"
+                    : selectedVoucher.isFullyPaidPayout
+                    ? "★ SETTLED & CREDITED ★"
+                    : "⏳ PARTIALLY PAID ⏳"}
                 </div>
               </div>
 

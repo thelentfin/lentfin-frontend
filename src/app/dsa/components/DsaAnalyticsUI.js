@@ -407,35 +407,24 @@ export default function DsaAnalyticsUI({
       totalDisbursedVal = Number(totalDisbursedVal);
     }
 
-    // Helper to calculate commission amount for a single loan case
+    // Helper to calculate commission amount for a single loan case (strictly gated on Admin release)
     const getCaseCommission = (c) => {
-      if (c.rawPaymentAmount && !isNaN(c.rawPaymentAmount) && c.rawPaymentAmount > 0) {
+      if (!c.is_dsa_payout_released) {
+        return 0;
+      }
+      if (c.rawPaymentAmount !== undefined && c.rawPaymentAmount !== null && !isNaN(c.rawPaymentAmount)) {
         return Number(c.rawPaymentAmount);
       }
       if (c.paymentAmount && c.paymentAmount !== "—") {
         const parsed = Number(String(c.paymentAmount).replace(/[^0-9.-]+/g, ""));
-        if (!isNaN(parsed) && parsed > 0) return parsed;
+        if (!isNaN(parsed)) return parsed;
       }
-
-      // Base loan amount: prioritize disbursement amount, then sanction amount
-      const rawDisb = c.rawDisbursementAmount || Number(String(c.disbursementAmount || "0").replace(/[^0-9.-]+/g, ""));
-      const rawSanc = c.rawSanctionAmount || Number(String(c.sanction_amount || c.sanctionAmount || "0").replace(/[^0-9.-]+/g, ""));
-      const baseAmount = (rawDisb && !isNaN(rawDisb) && rawDisb > 0) ? rawDisb : (rawSanc && !isNaN(rawSanc) ? rawSanc : 0);
-
-      if (baseAmount > 0) {
-        const paymentOptionStr = String(c.paymentType || c.payment_type || c.paymentOption || "");
-        const pct = c.paymentPercentage
-          ? Number(c.paymentPercentage)
-          : c.payout_percentage
-          ? Number(c.payout_percentage)
-          : isSubDsa
-          ? null
-          : 0;
-        return pct !== null && pct > 0 ? Math.round((baseAmount * pct) / 100) : 0;
-      }
-
       return 0;
     };
+
+    const hasReleasedPayouts =
+      Boolean(dashboardSummary?.hasReleasedPayouts) ||
+      (Array.isArray(loanCases) && loanCases.some((c) => Boolean(c.is_dsa_payout_released)));
 
     // Prioritize backend calculated commission if provided
     let earnedCommission =
@@ -452,6 +441,7 @@ export default function DsaAnalyticsUI({
       pendingCommission = 0;
 
       loanCases.forEach((c) => {
+        if (!c.is_dsa_payout_released) return;
         const s = String(c.status || "").toLowerCase().trim();
         const comm = getCaseCommission(c);
         if (["accepted", "approved", "verified"].includes(s)) {
@@ -470,6 +460,7 @@ export default function DsaAnalyticsUI({
       draft,
       totalSanctionVal,
       totalDisbursedVal,
+      hasReleasedPayouts,
       earnedCommission,
       pendingCommission,
     };
@@ -713,14 +704,14 @@ export default function DsaAnalyticsUI({
       const totalDisb = spotDisbursed + stdDisbursed || 1;
       return {
         spot48h: {
-          rate: payoutSettlement.spot48h?.rate || (isSubDsa ? "Partner Rate" : "0.85%"),
+          rate: payoutSettlement.spot48h?.rate || "—",
           casesCount: spotCases,
           disbursedAmount: spotDisbursed,
           commissionEarned: spotCommission,
           pct: Math.round((spotDisbursed / totalDisb) * 100),
         },
         standard5Days: {
-          rate: payoutSettlement.standard5Days?.rate || (isSubDsa ? "Partner Rate" : "0.90%"),
+          rate: payoutSettlement.standard5Days?.rate || "—",
           casesCount: stdCases,
           disbursedAmount: stdDisbursed,
           commissionEarned: stdCommission,
@@ -743,7 +734,7 @@ export default function DsaAnalyticsUI({
         opt.toUpperCase().includes("SPOT") ||
         Number(lc.paymentPercentage || lc.payment_percentage) === 0.85;
       const disb = Number(lc.rawDisbursementAmount || lc.disbursement_amount || lc.disbursementAmount || 0);
-      const comm = Number(lc.rawPaymentAmount || lc.commission_amount || lc.payment_amount || 0);
+      const comm = lc.is_dsa_payout_released ? Number(lc.rawPaymentAmount || lc.commission_amount || lc.payment_amount || 0) : 0;
 
       if (isSpot) {
         spotCases += 1;
@@ -759,14 +750,14 @@ export default function DsaAnalyticsUI({
     const totalDisb = spotDisb + stdDisb || 1;
     return {
       spot48h: {
-        rate: isSubDsa ? "Partner Rate" : "0.85%",
+        rate: "—",
         casesCount: spotCases,
         disbursedAmount: spotDisb,
         commissionEarned: spotComm,
         pct: Math.round((spotDisb / totalDisb) * 100),
       },
       standard5Days: {
-        rate: isSubDsa ? "Partner Rate" : "0.90%",
+        rate: "—",
         casesCount: stdCases,
         disbursedAmount: stdDisb,
         commissionEarned: stdComm,
@@ -986,7 +977,7 @@ export default function DsaAnalyticsUI({
               ₹
             </div>
             <span className="inline-flex items-center text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70 truncate">
-              {isSubDsa ? "Partner Share" : "0.85% / 0.90%"}
+              {kpiMetrics.hasReleasedPayouts ? (isSubDsa ? "Partner Share" : "Released Payouts") : "—"}
             </span>
           </div>
           <div className="mt-2.5 sm:mt-3">
@@ -995,12 +986,14 @@ export default function DsaAnalyticsUI({
               <div className="h-7 w-28 bg-slate-100 animate-pulse rounded-md mt-1" />
             ) : (
               <p className="text-xl sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight tabular-nums mt-0.5">
-                {formatCurrency(kpiMetrics.earnedCommission)}
+                {kpiMetrics.hasReleasedPayouts ? formatCurrency(kpiMetrics.earnedCommission) : "—"}
               </p>
             )}
           </div>
           <div className="mt-2 text-xs font-normal text-slate-500 hidden sm:block truncate">
-            {kpiMetrics.pendingCommission > 0 ? (
+            {!kpiMetrics.hasReleasedPayouts ? (
+              "—"
+            ) : kpiMetrics.pendingCommission > 0 ? (
               <>
                 <span className="font-semibold text-sky-700">
                   + {formatCurrency(kpiMetrics.pendingCommission)}
@@ -1011,7 +1004,11 @@ export default function DsaAnalyticsUI({
             )}
           </div>
           <div className="mt-1.5 sm:hidden text-[10px] font-normal text-slate-500 truncate">
-            {kpiMetrics.pendingCommission > 0 ? `+ ${formatCurrency(kpiMetrics.pendingCommission)} in review` : "Settled"}
+            {!kpiMetrics.hasReleasedPayouts
+              ? "—"
+              : kpiMetrics.pendingCommission > 0
+              ? `+ ${formatCurrency(kpiMetrics.pendingCommission)} in review`
+              : "Settled"}
           </div>
         </div>
       </div>
