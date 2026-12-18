@@ -173,7 +173,12 @@ export default function AdminEarningsLedgerView({
       if (ignoreKey !== "marginSpread" && selectedMarginSpread !== "ALL") {
         const corpRate = c.corporateRate !== null && c.corporateRate !== undefined ? Number(c.corporateRate) : null;
         const dsaRate = Number(c.dsaCommissionRate || 0);
-        const marginPct = corpRate !== null ? Math.max(0, corpRate - dsaRate) : 0;
+        const marginPct =
+          Number(c.baseAmount || 0) > 0 && c.netProfitSpread !== undefined && c.netProfitSpread !== null
+            ? (Number(c.netProfitSpread) / Number(c.baseAmount)) * 100
+            : corpRate !== null
+            ? corpRate - dsaRate
+            : 0;
         if (selectedMarginSpread === "HIGH" && !(marginPct >= 0.5)) return false;
         if (selectedMarginSpread === "STANDARD" && !(marginPct >= 0.2 && marginPct < 0.5)) return false;
         if (selectedMarginSpread === "TIGHT" && !(marginPct < 0.2)) return false;
@@ -346,7 +351,12 @@ export default function AdminEarningsLedgerView({
       if (selectedMarginSpread !== "ALL") {
         const corpRate = c.corporateRate !== null && c.corporateRate !== undefined ? Number(c.corporateRate) : null;
         const dsaRate = Number(c.dsaCommissionRate || 0);
-        const marginPct = corpRate !== null ? Math.max(0, corpRate - dsaRate) : 0;
+        const marginPct =
+          Number(c.baseAmount || 0) > 0 && c.netProfitSpread !== undefined && c.netProfitSpread !== null
+            ? (Number(c.netProfitSpread) / Number(c.baseAmount)) * 100
+            : corpRate !== null
+            ? corpRate - dsaRate
+            : 0;
         if (selectedMarginSpread === "HIGH" && !(marginPct >= 0.5)) {
           return false;
         }
@@ -1276,7 +1286,12 @@ export default function AdminEarningsLedgerView({
                   const corpRate = c.corporateRate !== null && c.corporateRate !== undefined ? Number(c.corporateRate) : null;
                   const dsaRate = Number(c.dsaCommissionRate || 0);
                   const netMargin = Number(c.netProfitSpread || 0);
-                  const marginPct = corpRate !== null ? Math.max(0, corpRate - dsaRate) : 0;
+                  const marginPct =
+                    Number(c.baseAmount || 0) > 0
+                      ? (netMargin / Number(c.baseAmount)) * 100
+                      : corpRate !== null
+                      ? corpRate - dsaRate
+                      : 0;
 
                   return (
                     <tr
@@ -1346,12 +1361,12 @@ export default function AdminEarningsLedgerView({
                       </td>
 
                       {/* LentFin Net Profit Spread */}
-                      <td className="py-3 px-3.5 text-right font-mono whitespace-nowrap bg-emerald-50/20">
-                        <div className="font-bold text-emerald-700 text-xs">
-                          +{formatCurrency(netMargin)}
+                      <td className={`py-3 px-3.5 text-right font-mono whitespace-nowrap ${netMargin < 0 ? "bg-rose-50/30" : "bg-emerald-50/20"}`}>
+                        <div className={`font-bold text-xs ${netMargin < 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                          {netMargin >= 0 ? "+" : ""}{formatCurrency(netMargin)}
                         </div>
-                        <div className="text-[10px] text-emerald-600 font-sans font-semibold">
-                          +{marginPct.toFixed(2)}% margin
+                        <div className={`text-[10px] font-sans font-semibold ${marginPct < 0 ? "text-rose-500" : "text-emerald-600"}`}>
+                          {marginPct >= 0 ? "+" : ""}{marginPct.toFixed(2)}% margin
                         </div>
                       </td>
                     </tr>

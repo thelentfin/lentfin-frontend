@@ -59,7 +59,14 @@ export default function DsaCustomerDetailsDrawer({
     })())
   );
 
+  const isPayoutReleased = Boolean(
+    customer.is_dsa_payout_released ||
+    customer.rawCase?.is_dsa_payout_released ||
+    customer.isPayoutReleased
+  );
+
   const formatPaymentOptionLabel = (option) => {
+    if (!isPayoutReleased) return "—";
     if (!option || option === "—") return isSubDsa ? "Partner Settlement" : "Standard Payment";
     if (isSubDsa) {
       if (String(option).includes("48") || String(option).toUpperCase().includes("SPOT")) {
@@ -85,14 +92,18 @@ export default function DsaCustomerDetailsDrawer({
     String(customer.pddStatus || "").trim().toUpperCase() === "CLEARED"
   );
 
-  const paymentOptionStr = customer.paymentType || "";
-  const effectivePctNum = customer.paymentPercentage
+  const paymentOptionStr = isPayoutReleased ? (customer.paymentType || "") : "";
+  const effectivePctNum = !isPayoutReleased
+    ? null
+    : customer.paymentPercentage !== null && customer.paymentPercentage !== undefined
     ? Number(customer.paymentPercentage)
-    : customer.payout_percentage
+    : customer.payout_percentage !== null && customer.payout_percentage !== undefined
     ? Number(customer.payout_percentage)
     : null;
 
-  const paymentRateLabel = effectivePctNum !== null && effectivePctNum > 0
+  const paymentRateLabel = !isPayoutReleased
+    ? "—"
+    : effectivePctNum !== null && effectivePctNum > 0
     ? `${effectivePctNum}%`
     : isSubDsa
     ? "Partner Rate"
@@ -101,20 +112,11 @@ export default function DsaCustomerDetailsDrawer({
   const baseLoanLabel = customer.baseLoanAmount || customer.disbursementAmount || customer.sanctionAmount || "—";
 
   const getCommissionAmount = () => {
+    if (!isPayoutReleased) {
+      return "—";
+    }
     if (customer.paymentAmount && customer.paymentAmount !== "—") {
       return customer.paymentAmount;
-    }
-    const rawDisb = customer.rawDisbursementAmount || Number(String(customer.disbursementAmount || "0").replace(/[^0-9.-]+/g, ""));
-    if (rawDisb && !isNaN(rawDisb) && rawDisb > 0) {
-      const pct = effectivePctNum !== null && effectivePctNum > 0
-        ? effectivePctNum
-        : isSubDsa
-        ? null
-        : 0;
-      if (pct !== null && pct > 0) {
-        const calc = Math.round((rawDisb * pct) / 100);
-        return formatCurrency(calc);
-      }
     }
     return "—";
   };
@@ -685,7 +687,9 @@ export default function DsaCustomerDetailsDrawer({
                           : "Application In Review — Payout Pending Approval"}
                       </p>
                       <p className="text-[11px] opacity-80 mt-0.5">
-                        {isAccepted
+                        {!isPayoutReleased
+                          ? "Payout details (—) will appear once Admin saves & releases the DSA Payout Amount."
+                          : isAccepted
                           ? `Application is accepted. Your payout of ${getCommissionAmount()} (${paymentRateLabel}) is unlocked.`
                           : isRejected
                           ? "This customer case was rejected."

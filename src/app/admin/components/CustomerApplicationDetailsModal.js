@@ -629,7 +629,7 @@ export default function CustomerApplicationDetailsModal({
   }, [corporateRate, paymentData.payment, loan_case, loanCaseDetailData.caseData]);
 
   const calculatedCorpInflow = useMemo(() => {
-    if (paymentData.payment?.corporate_amount && Number(paymentData.payment.corporate_amount) > 0) {
+    if (paymentData.payment?.corporate_amount !== null && paymentData.payment?.corporate_amount !== undefined) {
       return Number(paymentData.payment.corporate_amount);
     }
     if (!effectiveRateNum || effectiveDisbursedAmount <= 0) return 0;
@@ -637,7 +637,7 @@ export default function CustomerApplicationDetailsModal({
   }, [effectiveRateNum, effectiveDisbursedAmount, paymentData.payment]);
 
   const dsaPayoutAmount = useMemo(() => {
-    if (paymentData.payment?.payment_amount && Number(paymentData.payment.payment_amount) > 0) {
+    if (paymentData.payment?.payment_amount !== null && paymentData.payment?.payment_amount !== undefined) {
       return Number(paymentData.payment.payment_amount);
     }
     const dsaPct = Number(
@@ -651,7 +651,7 @@ export default function CustomerApplicationDetailsModal({
   }, [paymentData.payment, effectiveDisbursedAmount, loan_case, loanCaseDetailData.caseData, item]);
 
   const calculatedProfit = useMemo(() => {
-    return Math.max(0, Math.round((calculatedCorpInflow - dsaPayoutAmount) * 100) / 100);
+    return Math.round((calculatedCorpInflow - dsaPayoutAmount) * 100) / 100;
   }, [calculatedCorpInflow, dsaPayoutAmount]);
 
   const corporateReceivedSoFar = useMemo(() => {
@@ -739,6 +739,8 @@ export default function CustomerApplicationDetailsModal({
               corporate_received_at: res.data.corporate_received_at,
               corporate_amount: res.data.corporate_amount,
               admin_profit: res.data.admin_profit,
+              ...(res.data.payment_amount !== undefined ? { payment_amount: res.data.payment_amount } : {}),
+              ...(res.data.dsa_override_amount !== undefined ? { dsa_override_amount: res.data.dsa_override_amount } : {}),
             },
           }));
           setCorporateStatus(res.data.corporate_payment_status);

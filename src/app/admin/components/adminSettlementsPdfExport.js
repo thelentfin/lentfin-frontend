@@ -162,12 +162,15 @@ export async function exportAdminSettlementsToPdf({
     const dsaPayout = formatCurrency(c.dsaCommissionAmount || 0);
 
     // 3. LentFin Net Profit Spread (Amount & Net Margin %)
-    const netProfit = formatCurrency(c.netProfitSpread || 0);
+    const netProfitVal = Number(c.netProfitSpread || 0);
+    const netProfit = formatCurrency(netProfitVal);
     let marginPct = "0.00%";
-    if (corpRateNum !== null) {
-      marginPct = `+${Math.max(0, corpRateNum - dsaRateNum).toFixed(2)}%`;
-    } else if (c.baseAmount > 0 && c.netProfitSpread) {
-      marginPct = `+${((Number(c.netProfitSpread) / Number(c.baseAmount)) * 100).toFixed(2)}%`;
+    if (c.baseAmount > 0 && c.netProfitSpread !== undefined && c.netProfitSpread !== null) {
+      const pctVal = (netProfitVal / Number(c.baseAmount)) * 100;
+      marginPct = `${pctVal >= 0 ? "+" : ""}${pctVal.toFixed(2)}%`;
+    } else if (corpRateNum !== null) {
+      const pctVal = corpRateNum - dsaRateNum;
+      marginPct = `${pctVal >= 0 ? "+" : ""}${pctVal.toFixed(2)}%`;
     }
 
     return [

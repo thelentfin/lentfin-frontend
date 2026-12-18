@@ -5,8 +5,11 @@ import { dashboardApiService } from "@/services/dashboardApiService";
 import { exportAdminSettlementsToExcel } from "./adminSettlementsExcelExport";
 import { exportAdminSettlementsToPdf } from "./adminSettlementsPdfExport";
 import { customerApiService } from "@/services/customerApiService";
+import { payoutApiService } from "@/services/payoutApiService";
+import SettlementPayoutModal from "./payouts/SettlementPayoutModal";
 import AdminEarningsLedgerView from "./AdminEarningsLedgerView";
 import { toast } from "sonner";
+import { AnimatePresence, motion } from "framer-motion";
 
 export default function AdminSettlementsHub() {
   const [dashboardData, setDashboardData] = useState(null);
@@ -37,12 +40,28 @@ export default function AdminSettlementsHub() {
   // Modals
   const [selectedVoucher, setSelectedVoucher] = useState(null);
   const [voucherTranches, setVoucherTranches] = useState([]);
+  const [payoutModalCase, setPayoutModalCase] = useState(null);
+  const [casePayoutStatuses, setCasePayoutStatuses] = useState({});
+  const [hoveredCustomerCell, setHoveredCustomerCell] = useState(null);
   const [showModelExplainer, setShowModelExplainer] = useState(false);
+
+  const truncateTwoWords = (text) => {
+    const cleaned = String(text || "").trim();
+    if (!cleaned) return "—";
+    const words = cleaned.split(/\s+/);
+    if (words.length <= 2) return cleaned;
+    return `${words.slice(0, 2).join(" ")}...`;
+  };
   const [copiedId, setCopiedId] = useState(null);
 
   // Corporate Inflow & Recovery Modal state
   const [inflowModalCase, setInflowModalCase] = useState(null);
   const [inflowAmountInput, setInflowAmountInput] = useState("");
+  const [dsaPayoutInput, setDsaPayoutInput] = useState("");
+  const [isDsaPayoutEdited, setIsDsaPayoutEdited] = useState(false);
+  const [isEditingExpectedInflow, setIsEditingExpectedInflow] = useState(false);
+  const [expectedInflowInput, setExpectedInflowInput] = useState("");
+  const [isSavingExpectedInflow, setIsSavingExpectedInflow] = useState(false);
   const [inflowMode, setInflowMode] = useState("add"); // "add" tranche or "set_total"
   const [inflowDateInput, setInflowDateInput] = useState(new Date().toISOString().slice(0, 10));
   const [inflowUtrInput, setInflowUtrInput] = useState("");
@@ -86,14 +105,47 @@ export default function AdminSettlementsHub() {
       setIsEditingHistory(false);
       setEditingEntryId(null);
       setDeleteConfirmEntry(null);
+      setIsEditingExpectedInflow(false);
+      setExpectedInflowInput("");
       fetchCaseInflows(inflowModalCase.id);
     } else {
       setDbInflows([]);
       setIsEditingHistory(false);
       setEditingEntryId(null);
       setDeleteConfirmEntry(null);
+      setIsEditingExpectedInflow(false);
+      setExpectedInflowInput("");
     }
   }, [inflowModalCase?.id, fetchCaseInflows]);
+
+  const handleSaveExpectedInflow = async (caseId) => {
+    const parsed = Number(expectedInflowInput);
+    if (
+      expectedInflowInput === "" ||
+      isNaN(parsed) ||
+      !Number.isFinite(parsed) ||
+      parsed < 0
+    ) {
+      setInflowModalError("Please enter a valid non-negative Expected Inflow amount.");
+      return;
+    }
+    setIsSavingExpectedInflow(true);
+    setInflowModalError("");
+    try {
+      const res = await customerApiService.updateExpectedInflowAmount(caseId, parsed);
+      if (res && res.status) {
+        setIsEditingExpectedInflow(false);
+        await fetchData(true);
+        toast.success("Expected Inflow updated successfully!");
+      } else {
+        setInflowModalError(res?.message || "Failed to update Expected Inflow.");
+      }
+    } catch (err) {
+      setInflowModalError(err.message || "Network error updating Expected Inflow.");
+    } finally {
+      setIsSavingExpectedInflow(false);
+    }
+  };
 
   const handleSaveEditEntry = async (inflowId) => {
     const num = parseFloat(editAmountInput);
@@ -162,7 +214,13 @@ export default function AdminSettlementsHub() {
     setFetchError("");
 
     try {
-      const res = await dashboardApiService.getAdminDashboard();
+      const [res, payoutStatusRes] = await Promise.all([
+        dashboardApiService.getAdminDashboard(),
+        payoutApiService.getCaseStatuses().catch(() => null),
+      ]);
+      if (payoutStatusRes?.status && payoutStatusRes?.data) {
+        setCasePayoutStatuses(payoutStatusRes.data);
+      }
       if (res && res.status && res.data) {
         setDashboardData(res.data);
         setLastSyncTime(new Date());
@@ -425,15 +483,24 @@ export default function AdminSettlementsHub() {
           ? Number(c.commission_rate)
           : 0;
 
-      // DSA Commission Amount
+      // DSA Commission Amount (prioritize persisted payment_amount even if 0)
+      const slabDsaCommissionRate = dsaCommissionRate;
+      const slabDsaCommissionAmount =
+        baseAmount > 0 ? Math.round(((baseAmount * slabDsaCommissionRate) / 100) * 100) / 100 : 0;
+
       let dsaCommissionAmount = 0;
-      if (c.commission_amount !== undefined && Number(c.commission_amount) > 0) {
-        dsaCommissionAmount = Number(c.commission_amount);
-      } else if (p?.payment_amount && Number(p.payment_amount) > 0) {
+      if (p?.payment_amount !== null && p?.payment_amount !== undefined) {
         dsaCommissionAmount = Number(p.payment_amount);
+      } else if (c.commission_amount !== null && c.commission_amount !== undefined) {
+        dsaCommissionAmount = Number(c.commission_amount);
       } else if (baseAmount > 0) {
-        dsaCommissionAmount = Math.round((baseAmount * dsaCommissionRate) / 100);
+        dsaCommissionAmount = slabDsaCommissionAmount;
       }
+
+      const effectiveDsaCommissionRate =
+        baseAmount > 0
+          ? Math.round(((dsaCommissionAmount / baseAmount) * 100) * 100) / 100
+          : slabDsaCommissionRate;
 
       // Dynamic Corporate Rate (Prioritize payment corporate_rate, fallback to 95% of bank benchmark rate from Bank Master)
       const effectiveRate =
@@ -446,9 +513,9 @@ export default function AdminSettlementsHub() {
       const hasCorporateRate = effectiveRate !== null && !isNaN(effectiveRate);
       const corporateRate = hasCorporateRate ? effectiveRate : null;
 
-      // Corporate Inflow Amount (Calculated strictly on Disbursed Amount)
+      // Corporate Inflow Amount (Calculated strictly on Disbursed Amount; prioritize saved corporate_amount even if 0)
       let corporateInflowAmount = 0;
-      if (p?.corporate_amount !== null && p?.corporate_amount !== undefined && Number(p.corporate_amount) > 0) {
+      if (p?.corporate_amount !== null && p?.corporate_amount !== undefined) {
         corporateInflowAmount = Number(p.corporate_amount);
       } else if (corporateRate !== null && baseAmount > 0) {
         corporateInflowAmount = Math.round(((baseAmount * corporateRate) / 100) * 100) / 100;
@@ -457,9 +524,12 @@ export default function AdminSettlementsHub() {
       // LentFin Admin Net Revenue Spread (Corporate Inflow - DSA Outflow)
       let netProfitSpread = 0;
       let netProfitRate = 0;
-      if (corporateRate !== null) {
-        netProfitSpread = Math.max(0, Math.round((corporateInflowAmount - dsaCommissionAmount) * 100) / 100);
-        netProfitRate = Math.max(0, corporateRate - dsaCommissionRate);
+      if (corporateRate !== null || (p?.corporate_amount !== null && p?.corporate_amount !== undefined)) {
+        netProfitSpread = Math.round((corporateInflowAmount - dsaCommissionAmount) * 100) / 100;
+        netProfitRate =
+          baseAmount > 0
+            ? (netProfitSpread / baseAmount) * 100
+            : (corporateRate !== null ? corporateRate - effectiveDsaCommissionRate : 0);
       }
 
       // Corporate Recovery & Settlement Tracking
@@ -530,8 +600,12 @@ export default function AdminSettlementsHub() {
         isSpot,
         bankInflowAmount: corporateInflowAmount,
         bankMasterRate: corporateRate,
-        dsaCommissionRate,
+        dsaCommissionRate: effectiveDsaCommissionRate,
+        slabDsaCommissionRate,
+        slabDsaCommissionAmount,
         dsaCommissionAmount,
+        isDsaPayoutReleased: Boolean(Number(p?.is_dsa_payout_released) === 1),
+        isDsaPayoutManuallyAdjusted: Math.abs(dsaCommissionAmount - slabDsaCommissionAmount) > 0.5,
         netProfitSpread,
         netProfitRate,
         disbursement_date: d?.disbursement_date || c.disbursement_date || c.created_at,
@@ -1406,24 +1480,34 @@ export default function AdminSettlementsHub() {
                         </div>
                       </td>
 
-                      {/* Customer & Product / Banker */}
-                      <td className="py-3 px-2.5 sm:px-3">
-                        <div className="font-semibold text-slate-900">{c.customer_name || "—"}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium text-slate-700">{c.bank_name || "Lender Bank"}</span>
-                          {activeTab === "car_loan" ? (
-                            c.car_loan_details?.banker_name && c.car_loan_details.banker_name !== "—" ? (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200/80 font-medium text-[10px]">
-                                Exec: {c.car_loan_details.banker_name}
-                              </span>
-                            ) : null
-                          ) : (
-                            (c.product_name || c.option_label) && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200/80 font-medium text-[10px]">
-                                {c.product_name ? `${c.product_name} ` : ""}{c.option_label ? `(${c.option_label})` : ""}
-                              </span>
-                            )
-                          )}
+                      {/* Customer & Product / Banker (Compact 2-word display + Hover Detail Popup) */}
+                      <td
+                        className="py-3 px-2.5 sm:px-3 whitespace-nowrap cursor-default"
+                        onMouseEnter={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const showAbove = rect.bottom + 175 > window.innerHeight;
+                          setHoveredCustomerCell({
+                            caseData: c,
+                            left: Math.min(Math.max(12, rect.left), window.innerWidth - 316),
+                            top: showAbove ? rect.top - 8 : rect.bottom + 8,
+                            showAbove,
+                          });
+                        }}
+                        onMouseLeave={() => setHoveredCustomerCell(null)}
+                      >
+                        <div className="inline-flex flex-col max-w-[165px] group/cust">
+                          <span className="font-semibold text-slate-900 group-hover/cust:text-[#7C3AED] transition-colors truncate">
+                            {truncateTwoWords(c.customer_name)}
+                          </span>
+                          <span className="text-[11px] text-slate-500 mt-0.5 truncate border-b border-dotted border-slate-300 w-fit">
+                            {truncateTwoWords(
+                              activeTab === "car_loan"
+                                ? c.car_loan_details?.banker_name && c.car_loan_details.banker_name !== "—"
+                                  ? c.car_loan_details.banker_name
+                                  : c.bank_name || "Car Loan"
+                                : `${c.bank_name || "Lender"} ${c.product_name || ""}`
+                            )}
+                          </span>
                         </div>
                       </td>
 
@@ -1459,17 +1543,17 @@ export default function AdminSettlementsHub() {
 
                       {/* LentFin Net Revenue Spread */}
                       <td className="py-3 px-2.5 sm:px-3 text-right whitespace-nowrap">
-                        <div className="font-bold text-emerald-700 tabular-nums">
-                          +{formatCurrency(c.netProfitSpread)}
+                        <div className={`font-bold tabular-nums ${c.netProfitSpread < 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                          {c.netProfitSpread >= 0 ? "+" : ""}{formatCurrency(c.netProfitSpread)}
                         </div>
-                        <div className="text-[10px] font-semibold text-emerald-600">
-                          +{c.netProfitRate.toFixed(2)}%
+                        <div className={`text-[10px] font-semibold ${c.netProfitRate < 0 ? "text-rose-500" : "text-emerald-600"}`}>
+                          {c.netProfitRate >= 0 ? "+" : ""}{c.netProfitRate.toFixed(2)}%
                         </div>
                       </td>
 
-                      {/* Settlement & Recovery Status (Standardized Dual Capsule) */}
+                      {/* Settlement & Recovery Status + Interactive DSA / Sub-DSA Payout Trigger */}
                       <td className="py-3 px-2.5 sm:px-3 text-center whitespace-nowrap">
-                        <div className="inline-flex flex-col items-center gap-1 min-w-[105px]">
+                        <div className="inline-flex flex-col items-center gap-1.5 min-w-[120px]">
                           {c.isCorporateSettled ? (
                             <span className="w-full inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Corporate Inflow 100% Received">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -1487,13 +1571,36 @@ export default function AdminSettlementsHub() {
                             </span>
                           )}
 
-                          <span className={`w-full inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                            isPaid
-                              ? "bg-slate-100 text-slate-700 border border-slate-200"
-                              : "bg-rose-50 text-rose-700 border border-rose-200"
-                          }`} title={isPaid ? "DSA Commission Transferred" : "DSA Commission Pending"}>
-                            DSA: {isPaid ? "✓ Paid" : "⏳ Unpaid"}
-                          </span>
+                          {(() => {
+                            const ps = casePayoutStatuses[c.id] || {};
+                            const hasSub = Boolean(c.sub_dsa);
+                            const dsaSt = ps.dsa?.paymentStatus;
+                            const subSt = ps.subDsa?.paymentStatus;
+                            const allPaid =
+                              Boolean(dsaSt === "Fully Paid" || (hasSub && subSt === "Fully Paid" && !dsaSt)) &&
+                              (!hasSub || !subSt || subSt === "Fully Paid");
+                            const anyPartialOrCreated = Boolean(dsaSt || subSt);
+
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setPayoutModalCase(c)}
+                                className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer shadow-2xs ${
+                                  allPaid && (ps.dsa || ps.subDsa)
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-600 hover:text-white"
+                                    : anyPartialOrCreated
+                                    ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-600 hover:text-white"
+                                    : "bg-purple-50 text-[#7C3AED] border-[#B063FF]/30 hover:bg-[#7C3AED] hover:text-white"
+                                }`}
+                                title="Manage DSA & Sub-DSA Payout Vouchers, Payments & Receipts"
+                              >
+                                <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
+                                </svg>
+                                <span>Manage Payout</span>
+                              </button>
+                            );
+                          })()}
                         </div>
                       </td>
 
@@ -1505,6 +1612,8 @@ export default function AdminSettlementsHub() {
                             onClick={() => {
                               setInflowModalCase(c);
                               setInflowAmountInput("");
+                              setDsaPayoutInput(String(c.dsaCommissionAmount ?? 0));
+                              setIsDsaPayoutEdited(false);
                               setInflowMode("add");
                               setInflowDateInput(new Date().toISOString().slice(0, 10));
                               setInflowUtrInput("");
@@ -1892,17 +2001,17 @@ export default function AdminSettlementsHub() {
                             </tr>
 
                             {/* LentFin Net Spread */}
-                            <tr className="bg-emerald-50/40 font-semibold border-t border-slate-200">
+                            <tr className={`${selectedVoucher.netProfitSpread < 0 ? "bg-rose-50/40" : "bg-emerald-50/40"} font-semibold border-t border-slate-200`}>
                               <td className="py-2.5 px-4">
-                                <div className="text-emerald-950 font-bold">3. LentFin Platform Net Retained Margin</div>
-                                <div className="text-[10px] text-emerald-700">Platform retained profit margin on volume</div>
+                                <div className={`${selectedVoucher.netProfitSpread < 0 ? "text-rose-950" : "text-emerald-950"} font-bold`}>3. LentFin Platform Net Retained Margin</div>
+                                <div className={`text-[10px] ${selectedVoucher.netProfitSpread < 0 ? "text-rose-700" : "text-emerald-700"}`}>Platform retained profit margin on volume</div>
                               </td>
-                              <td className="py-2.5 px-3 text-center font-mono font-bold text-emerald-700">
-                                +{selectedVoucher.netProfitRate.toFixed(2)}%
+                              <td className={`py-2.5 px-3 text-center font-mono font-bold ${selectedVoucher.netProfitRate < 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                                {selectedVoucher.netProfitRate >= 0 ? "+" : ""}{selectedVoucher.netProfitRate.toFixed(2)}%
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono text-slate-500">Margin</td>
-                              <td colSpan={2} className="py-2.5 px-4 text-right font-mono font-extrabold text-emerald-700 text-sm">
-                                +{formatCurrency(selectedVoucher.netProfitSpread)}
+                              <td colSpan={2} className={`py-2.5 px-4 text-right font-mono font-extrabold text-sm ${selectedVoucher.netProfitSpread < 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                                {selectedVoucher.netProfitSpread >= 0 ? "+" : ""}{formatCurrency(selectedVoucher.netProfitSpread)}
                               </td>
                             </tr>
                           </tbody>
@@ -2419,7 +2528,7 @@ export default function AdminSettlementsHub() {
 
       {/* RECORD CORPORATE INFLOW & RECOVERY MODAL */}
       {inflowModalCase && (() => {
-        const c = inflowModalCase;
+        const c = cases.find((item) => item.id === inflowModalCase.id) || inflowModalCase;
         const previousTranches = dbInflows.length > 0
           ? dbInflows
           : (Number(c.corporateReceivedAmount || 0) > 0
@@ -2437,7 +2546,17 @@ export default function AdminSettlementsHub() {
           ? dbInflows.reduce((sum, item) => sum + Number(item.amount || 0), 0)
           : Number(c.corporateReceivedAmount || 0);
 
-        const expectedTotal = Number(c.corporateInflowAmount || 0);
+        const parsedExpectedEdit =
+          isEditingExpectedInflow && expectedInflowInput !== "" ? Number(expectedInflowInput) : NaN;
+        const isExpectedEditValid =
+          !isNaN(parsedExpectedEdit) && Number.isFinite(parsedExpectedEdit) && parsedExpectedEdit >= 0;
+        const expectedTotal = isExpectedEditValid
+          ? Math.round(parsedExpectedEdit * 100) / 100
+          : Number(c.corporateInflowAmount || 0);
+        const previewCorporateRate =
+          isExpectedEditValid && Number(c.baseAmount || 0) > 0
+            ? Math.round(((expectedTotal / Number(c.baseAmount)) * 100) * 10000) / 10000
+            : c.corporateRate;
         const currentBalance = Math.max(0, Math.round((expectedTotal - currentReceived) * 100) / 100);
         const inputNum = parseFloat(inflowAmountInput) || 0;
 
@@ -2453,6 +2572,23 @@ export default function AdminSettlementsHub() {
 
         const currentPct = expectedTotal > 0 ? Math.min(100, Math.round((currentReceived / expectedTotal) * 100)) : 0;
         const projectedPct = expectedTotal > 0 ? Math.min(100, Math.round((projectedTotalReceived / expectedTotal) * 100)) : 0;
+
+        const slabDefaultDsaPayout = Number(c.slabDsaCommissionAmount ?? c.dsaCommissionAmount ?? 0);
+        const currentSavedDsaPayout = Number(c.dsaCommissionAmount ?? 0);
+        const parsedDsaPayout = dsaPayoutInput === "" ? NaN : Number(dsaPayoutInput);
+        const isDsaPayoutValid = !isNaN(parsedDsaPayout) && Number.isFinite(parsedDsaPayout) && parsedDsaPayout >= 0;
+        const previewDsaPayout = isDsaPayoutValid ? Math.round(parsedDsaPayout * 100) / 100 : currentSavedDsaPayout;
+        const hasDsaPayoutChanged = isDsaPayoutValid && Math.abs(previewDsaPayout - currentSavedDsaPayout) > 0.001;
+        const previewNetProfit =
+          c.corporateRate !== null || expectedTotal > 0
+            ? Math.round((expectedTotal - previewDsaPayout) * 100) / 100
+            : Number(c.netProfitSpread || 0);
+        const proportionalDsaPayout =
+          expectedTotal > 0 && projectedTotalReceived > 0
+            ? Math.round(((projectedTotalReceived / expectedTotal) * slabDefaultDsaPayout) * 100) / 100
+            : slabDefaultDsaPayout;
+        const hasInflowToRecord = inflowAmountInput !== "" && Number(inflowAmountInput) > 0;
+        const needsDsaRelease = !c.isDsaPayoutReleased;
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
@@ -2492,7 +2628,7 @@ export default function AdminSettlementsHub() {
                       </span>
                     </div>
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-purple-50 text-[#B063FF] border border-[#B063FF]/20">
-                      @{c.corporateRate !== null ? c.corporateRate : "—"}% Slab
+                      @{previewCorporateRate !== null ? previewCorporateRate : "—"}% Slab
                     </span>
                   </div>
 
@@ -2502,17 +2638,119 @@ export default function AdminSettlementsHub() {
                       <span className="text-slate-500 block text-[10px]">Disbursed</span>
                       <strong className="text-slate-900 font-semibold">{formatCurrency(c.baseAmount)}</strong>
                     </div>
-                    <div>
+                    <div className="relative">
                       <span className="text-slate-500 block text-[10px]">Expected Inflow</span>
-                      <strong className="text-[#B063FF] font-bold">{formatCurrency(expectedTotal)}</strong>
+                      <div className="inline-flex items-center gap-1">
+                        <strong className="text-[#B063FF] font-bold">{formatCurrency(expectedTotal)}</strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditingExpectedInflow) {
+                              setIsEditingExpectedInflow(false);
+                            } else {
+                              setExpectedInflowInput(String(Number(c.corporateInflowAmount || 0)));
+                              setIsEditingExpectedInflow(true);
+                              setInflowModalError("");
+                            }
+                          }}
+                          title="Edit Expected Inflow Amount"
+                          aria-label="Edit Expected Inflow Amount"
+                          className={`p-0.5 rounded transition-colors cursor-pointer ${
+                            isEditingExpectedInflow
+                              ? "text-[#B063FF] bg-purple-100"
+                              : "text-slate-400 hover:text-[#B063FF] hover:bg-purple-100/70"
+                          }`}
+                        >
+                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                          </svg>
+                        </button>
+                      </div>
+
+                      <AnimatePresence>
+                        {isEditingExpectedInflow && (
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: -6 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.94, y: -4 }}
+                            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                            className="absolute right-0 sm:right-auto sm:left-0 top-full mt-2 z-30 w-60 rounded-xl bg-white border border-purple-200 shadow-xl ring-1 ring-slate-900/5 p-2.5 origin-top-right sm:origin-top-left"
+                          >
+                            <div className="absolute -top-1.5 right-6 sm:right-auto sm:left-4 w-3 h-3 rotate-45 bg-white border-l border-t border-purple-200" />
+                            <div className="relative space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                                  Edit Expected Inflow
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-400">
+                                  @{previewCorporateRate !== null ? previewCorporateRate : "—"}%
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <div className="relative flex-1 min-w-0">
+                                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={expectedInflowInput}
+                                    onChange={(e) => setExpectedInflowInput(e.target.value)}
+                                    onWheel={(e) => e.target.blur()}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        handleSaveExpectedInflow(c.id);
+                                      } else if (e.key === "Escape") {
+                                        setIsEditingExpectedInflow(false);
+                                      }
+                                    }}
+                                    autoFocus
+                                    className="w-full h-8 pl-6 pr-2 text-xs font-bold text-[#B063FF] bg-slate-50 focus:bg-white border border-purple-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#B063FF]/25 focus:border-[#B063FF] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isSavingExpectedInflow}
+                                  onClick={() => handleSaveExpectedInflow(c.id)}
+                                  title="Save Expected Inflow"
+                                  aria-label="Save Expected Inflow"
+                                  className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-lg bg-[#B063FF] hover:bg-[#9E4BE8] text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {isSavingExpectedInflow ? (
+                                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                  ) : (
+                                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                                    </svg>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingExpectedInflow}
+                                  onClick={() => setIsEditingExpectedInflow(false)}
+                                  title="Cancel"
+                                  aria-label="Cancel Expected Inflow Edit"
+                                  className="h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M6 18L18 6M6 6l12 12" />
+                                  </svg>
+                                </button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
                     <div>
                       <span className="text-slate-500 block text-[10px]">DSA Payout</span>
-                      <strong className="text-amber-700 font-semibold">-{formatCurrency(c.dsaCommissionAmount)}</strong>
+                      <strong className="text-amber-700 font-semibold">-{formatCurrency(previewDsaPayout)}</strong>
                     </div>
                     <div>
                       <span className="text-slate-500 block text-[10px]">Net Profit</span>
-                      <strong className="text-emerald-700 font-bold">+{formatCurrency(c.netProfitSpread)}</strong>
+                      <strong className={`${previewNetProfit < 0 ? "text-rose-600" : "text-emerald-700"} font-bold`}>
+                        {previewNetProfit >= 0 ? "+" : ""}{formatCurrency(previewNetProfit)}
+                      </strong>
                     </div>
                   </div>
 
@@ -2530,7 +2768,7 @@ export default function AdminSettlementsHub() {
                     <div className="h-2.5 w-full bg-slate-200 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
-                          c.isCorporateSettled || currentPct >= 100
+                          (expectedTotal > 0 && currentBalance === 0) || currentPct >= 100
                             ? "bg-emerald-500"
                             : "bg-gradient-to-r from-purple-500 via-[#B063FF] to-indigo-500"
                         }`}
@@ -2542,8 +2780,8 @@ export default function AdminSettlementsHub() {
                       <span className="text-slate-500">
                         Received: <strong className="text-slate-800">{formatCurrency(currentReceived)}</strong>
                       </span>
-                      <span className={`font-semibold ${c.isCorporateSettled ? "text-emerald-700" : "text-amber-700"}`}>
-                        {c.isCorporateSettled ? "✓ Fully Settled" : `${formatCurrency(currentBalance)} Remaining`}
+                      <span className={`font-semibold ${expectedTotal > 0 && currentBalance === 0 ? "text-emerald-700" : "text-amber-700"}`}>
+                        {expectedTotal > 0 && currentBalance === 0 ? "✓ Fully Settled" : `${formatCurrency(currentBalance)} Remaining`}
                       </span>
                     </div>
                   </div>
@@ -2833,6 +3071,101 @@ export default function AdminSettlementsHub() {
                   </div>
                 </div>
 
+                {/* Editable DSA Payout Amount (No Inner Scroll / Spinners) */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                    <label htmlFor="dsa-payout-amount-input" className="text-xs font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                      <span>DSA Payout Amount (₹)</span>
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                          hasDsaPayoutChanged || Math.abs(previewDsaPayout - slabDefaultDsaPayout) > 0.01
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : "bg-purple-50 text-[#B063FF] border-purple-200/80"
+                        }`}
+                      >
+                        {hasDsaPayoutChanged || Math.abs(previewDsaPayout - slabDefaultDsaPayout) > 0.01
+                          ? "Edited"
+                          : "Auto-calculated"}
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                          c.isDsaPayoutReleased
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-slate-100 text-slate-600 border-slate-200"
+                        }`}
+                      >
+                        {c.isDsaPayoutReleased ? "✓ Visible to DSA" : "— Hidden from DSA"}
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {projectedTotalReceived > 0 && expectedTotal > 0 && Math.abs(previewDsaPayout - proportionalDsaPayout) > 0.01 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDsaPayoutInput(String(proportionalDsaPayout));
+                            setIsDsaPayoutEdited(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#B063FF] hover:text-[#9E4BE8] bg-purple-50 hover:bg-purple-100 border border-purple-200/80 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                          title="Auto-calculate proportional DSA Payout from total received corporate amount"
+                        >
+                          <span>Auto from Received ({formatCurrency(proportionalDsaPayout)})</span>
+                        </button>
+                      )}
+                      {Math.abs(previewDsaPayout - slabDefaultDsaPayout) > 0.01 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDsaPayoutInput(String(slabDefaultDsaPayout));
+                            setIsDsaPayoutEdited(false);
+                          }}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                          title="Reset to slab auto-calculated DSA Payout"
+                        >
+                          <span>↺ Reset ({formatCurrency(slabDefaultDsaPayout)})</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">₹</span>
+                    <input
+                      id="dsa-payout-amount-input"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={dsaPayoutInput}
+                      onChange={(e) => {
+                        setDsaPayoutInput(e.target.value);
+                        setIsDsaPayoutEdited(true);
+                      }}
+                      onWheel={(e) => e.target.blur()}
+                      placeholder={`e.g. ${slabDefaultDsaPayout}`}
+                      className={`w-full pl-8 pr-3 py-2 text-sm font-semibold rounded-lg border bg-white text-slate-900 focus:outline-none focus:ring-2 overflow-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                        !isDsaPayoutValid && dsaPayoutInput !== ""
+                          ? "border-red-400 focus:ring-red-200 focus:border-red-500"
+                          : "border-slate-300 focus:ring-[#B063FF]/30 focus:border-[#B063FF]"
+                      }`}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-500">
+                    <span>
+                      Slab auto-calc ({c.slabDsaCommissionRate ?? c.dsaCommissionRate}%):{" "}
+                      <span className="text-slate-700 font-medium">{formatCurrency(slabDefaultDsaPayout)}</span>
+                    </span>
+                    <span className={`font-semibold ${previewNetProfit < 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                      Net Profit: {previewNetProfit >= 0 ? "+" : ""}{formatCurrency(previewNetProfit)}
+                    </span>
+                  </div>
+                  {expectedTotal > 0 && isDsaPayoutValid && previewDsaPayout > expectedTotal && (
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-amber-800 font-medium bg-amber-50/80 border border-amber-200/80 px-2.5 py-1.5 rounded-lg">
+                      <span>⚠️</span>
+                      <span>
+                        DSA Payout ({formatCurrency(previewDsaPayout)}) exceeds Expected Inflow ({formatCurrency(expectedTotal)}). Net Profit will be negative ({formatCurrency(previewNetProfit)}).
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {/* Received Date & Channel Mode (2 columns) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -2959,8 +3292,17 @@ export default function AdminSettlementsHub() {
 
                 <button
                   type="button"
-                  disabled={isSavingInflow || !inflowAmountInput || Number(inflowAmountInput) <= 0 || isExceedingLimit}
+                  disabled={
+                    isSavingInflow ||
+                    !isDsaPayoutValid ||
+                    isExceedingLimit ||
+                    (!hasInflowToRecord && !hasDsaPayoutChanged && !needsDsaRelease)
+                  }
                   onClick={async () => {
+                    if (!isDsaPayoutValid) {
+                      setInflowModalError("Please enter a valid non-negative DSA Payout Amount.");
+                      return;
+                    }
                     if (isExceedingLimit) {
                       setInflowModalError(`Payment amount cannot exceed the expected corporate settlement limit of ${formatCurrency(settlementLimit)}.`);
                       return;
@@ -2968,29 +3310,49 @@ export default function AdminSettlementsHub() {
                     setIsSavingInflow(true);
                     setInflowModalError("");
                     try {
-                      const res = await customerApiService.recordCorporateInflow({
-                        case_id: c.id,
-                        received_amount: Number(inflowAmountInput),
-                        corporate_received_at: inflowDateInput,
-                        payment_mode: inflowPaymentMode || "Direct Bank Transfer",
-                        utr_number: inflowUtrInput.trim() || "—",
-                        note: isProjectedSettled ? "Final Settlement" : "Payment Received",
-                        mode: "add",
-                      });
+                      if (hasInflowToRecord) {
+                        const res = await customerApiService.recordCorporateInflow({
+                          case_id: c.id,
+                          received_amount: Number(inflowAmountInput),
+                          corporate_received_at: inflowDateInput,
+                          dsa_payout_amount: previewDsaPayout,
+                          release_dsa_payout: true,
+                          payment_mode: inflowPaymentMode || "Direct Bank Transfer",
+                          utr_number: inflowUtrInput.trim() || "—",
+                          note: isProjectedSettled ? "Final Settlement" : "Payment Received",
+                          mode: "add",
+                        });
 
-                      if (res && res.status) {
-                        setInflowAmountInput("");
-                        setInflowUtrInput("");
-                        await fetchCaseInflows(c.id);
-                        await fetchData(true);
-                        if (isProjectedSettled) {
-                          setInflowModalCase(null);
+                        if (res && res.status) {
+                          setInflowAmountInput("");
+                          setInflowUtrInput("");
+                          setIsDsaPayoutEdited(false);
+                          await fetchCaseInflows(c.id);
+                          await fetchData(true);
+                          toast.success(
+                            needsDsaRelease || hasDsaPayoutChanged
+                              ? "Corporate inflow recorded & DSA payout released!"
+                              : "Corporate inflow recorded!"
+                          );
+                          if (isProjectedSettled) {
+                            setInflowModalCase(null);
+                          }
+                        } else {
+                          setInflowModalError(res?.message || "Failed to record corporate inflow.");
                         }
-                      } else {
-                        setInflowModalError(res?.message || "Failed to record corporate inflow.");
+                      } else if (hasDsaPayoutChanged || needsDsaRelease) {
+                        const res = await customerApiService.updateDsaPayoutAmount(c.id, previewDsaPayout);
+                        if (res && res.status) {
+                          setIsDsaPayoutEdited(false);
+                          await fetchData(true);
+                          toast.success("DSA Payout Amount saved & reflected to DSA!");
+                          setInflowModalCase(null);
+                        } else {
+                          setInflowModalError(res?.message || "Failed to update DSA Payout Amount.");
+                        }
                       }
                     } catch (err) {
-                      setInflowModalError(err.message || "Network error recording inflow.");
+                      setInflowModalError(err.message || "Network error saving changes.");
                     } finally {
                       setIsSavingInflow(false);
                     }
@@ -3000,8 +3362,12 @@ export default function AdminSettlementsHub() {
                   {isSavingInflow ? (
                     <>
                       <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Recording...</span>
+                      <span>Saving...</span>
                     </>
+                  ) : !hasInflowToRecord && needsDsaRelease ? (
+                    <span>Save &amp; Release DSA Payout ({formatCurrency(previewDsaPayout)})</span>
+                  ) : !hasInflowToRecord && hasDsaPayoutChanged ? (
+                    <span>Save DSA Payout ({formatCurrency(previewDsaPayout)})</span>
                   ) : inflowMode === "set_total" ? (
                     <span>Save Total ({formatCurrency(inputNum)})</span>
                   ) : isProjectedSettled ? (
@@ -3063,6 +3429,88 @@ export default function AdminSettlementsHub() {
           </div>
         );
       })()}
+
+      {/* Hover Detail Popup for Compact Customer & Product Column */}
+      <AnimatePresence>
+        {hoveredCustomerCell && (
+          <motion.div
+            initial={{ opacity: 0, y: hoveredCustomerCell.showAbove ? 4 : -4, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: hoveredCustomerCell.showAbove ? 4 : -4, scale: 0.97 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            style={{
+              position: "fixed",
+              left: hoveredCustomerCell.left,
+              top: hoveredCustomerCell.top,
+              transform: hoveredCustomerCell.showAbove ? "translateY(-100%)" : "none",
+            }}
+            className="z-50 pointer-events-none w-[300px] rounded-xl border border-slate-200 bg-white/98 backdrop-blur-md p-3.5 shadow-xl space-y-2 text-xs"
+          >
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
+              <div>
+                <p className="font-bold text-slate-900">
+                  {hoveredCustomerCell.caseData.customer_name || "—"}
+                </p>
+                {hoveredCustomerCell.caseData.mobile_number && (
+                  <p className="text-[11px] text-slate-500">
+                    {hoveredCustomerCell.caseData.mobile_number}
+                  </p>
+                )}
+              </div>
+              <span className="px-2 py-0.5 rounded bg-[#F3E8FF] text-[#7C3AED] text-[10px] font-bold shrink-0">
+                {hoveredCustomerCell.caseData.case_number}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 text-[11px]">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400 shrink-0">Bank / Lender:</span>
+                <span className="font-semibold text-slate-800 text-right">
+                  {hoveredCustomerCell.caseData.bank_name || "—"}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400 shrink-0">Product & Plan:</span>
+                <span className="font-semibold text-slate-800 text-right">
+                  {hoveredCustomerCell.caseData.product_name || "—"}
+                  {hoveredCustomerCell.caseData.option_label
+                    ? ` (${hoveredCustomerCell.caseData.option_label})`
+                    : ""}
+                </span>
+              </div>
+              {hoveredCustomerCell.caseData.isCarLoan &&
+                hoveredCustomerCell.caseData.car_loan_details?.banker_name &&
+                hoveredCustomerCell.caseData.car_loan_details.banker_name !== "—" && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400 shrink-0">Banker Exec:</span>
+                    <span className="font-semibold text-slate-800 text-right">
+                      {hoveredCustomerCell.caseData.car_loan_details.banker_name}
+                    </span>
+                  </div>
+                )}
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400 shrink-0">Corporate:</span>
+                <span className="font-medium text-slate-700 text-right">
+                  {hoveredCustomerCell.caseData.corporateCompanyName || "—"}
+                </span>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <SettlementPayoutModal
+        isOpen={Boolean(payoutModalCase)}
+        caseItem={payoutModalCase}
+        onClose={() => setPayoutModalCase(null)}
+        onPayoutUpdated={async () => {
+          try {
+            const ps = await payoutApiService.getCaseStatuses();
+            if (ps?.status && ps?.data) setCasePayoutStatuses(ps.data);
+          } catch (_e) {}
+          fetchData(true);
+        }}
+      />
     </div>
   );
 }

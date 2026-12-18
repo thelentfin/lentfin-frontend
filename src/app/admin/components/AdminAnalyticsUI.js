@@ -470,10 +470,10 @@ export default function AdminAnalyticsUI({
 
   // Helper to calculate commission amount for a single loan case
   const getCaseCommission = (c) => {
-    if (c.rawPaymentAmount && !isNaN(c.rawPaymentAmount) && c.rawPaymentAmount > 0) {
+    if (c.rawPaymentAmount !== undefined && c.rawPaymentAmount !== null && !isNaN(c.rawPaymentAmount)) {
       return Number(c.rawPaymentAmount);
     }
-    if (c.payment_amount && !isNaN(c.payment_amount) && Number(c.payment_amount) > 0) {
+    if (c.payment_amount !== undefined && c.payment_amount !== null && !isNaN(c.payment_amount)) {
       return Number(c.payment_amount);
     }
     if (c.paymentAmount && c.paymentAmount !== "—") {
