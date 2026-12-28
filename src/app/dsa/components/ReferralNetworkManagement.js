@@ -743,17 +743,23 @@ export default function ReferralNetworkManagement() {
                       <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div>
                           <span className="text-slate-500 text-[11px]">Commission Earned: </span>
-                          <strong className="text-purple-700 font-semibold font-mono text-xs">
-                            ₹{Number(loanCase.sub_dsa_commission_amount || 0).toLocaleString("en-IN", {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
-                          </strong>
-                          {loanCase.sub_dsa_percentage ? (
-                            <span className="text-[10px] text-slate-400 font-normal ml-1">
-                              ({loanCase.sub_dsa_percentage}%)
-                            </span>
-                          ) : null}
+                          {loanCase.is_dsa_payout_released ? (
+                            <>
+                              <strong className="text-purple-700 font-semibold font-mono text-xs">
+                                ₹{Number(loanCase.sub_dsa_commission_amount || 0).toLocaleString("en-IN", {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}
+                              </strong>
+                              {loanCase.sub_dsa_percentage ? (
+                                <span className="text-[10px] text-slate-400 font-normal ml-1">
+                                  ({loanCase.sub_dsa_percentage}%)
+                                </span>
+                              ) : null}
+                            </>
+                          ) : (
+                            <strong className="text-slate-400 font-semibold font-mono text-xs">—</strong>
+                          )}
                         </div>
                         <div className="flex items-center gap-3 text-right">
                           <div>

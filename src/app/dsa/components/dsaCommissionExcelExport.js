@@ -56,6 +56,8 @@ export async function exportCommissionStatementToExcel({
   metrics = {},
 }) {
   const isSubDsa = Boolean(profile?.is_sub_dsa || profile?.referred_by_dsa_id);
+  const hasReleasedPayouts =
+    Boolean(metrics?.hasReleasedPayouts) || cases.some((c) => Boolean(c.isPayoutReleased));
   const lib = XLSX.default || XLSX;
   const ws = {};
   const merges = [];
@@ -159,7 +161,7 @@ export async function exportCommissionStatementToExcel({
   });
   setCell(6, curRow, {
     t: "s",
-    v: isSubDsa ? "SPOT 48H PLAN" : "SPOT 48H PLAN (0.85%)",
+    v: "SPOT 48H PLAN",
     s: {
       fill: { fgColor: { rgb: "F5F3FF" } }, // Purple 50
       font: { name: "Calibri", sz: 9, bold: true, color: { rgb: "5B21B6" } },
@@ -169,7 +171,7 @@ export async function exportCommissionStatementToExcel({
   });
   setCell(9, curRow, {
     t: "s",
-    v: isSubDsa ? "STANDARD 5-DAYS" : "STANDARD 5-DAYS (0.90%)",
+    v: "STANDARD 5-DAYS",
     s: {
       fill: { fgColor: { rgb: "F0F9FF" } }, // Sky 50
       font: { name: "Calibri", sz: 9, bold: true, color: { rgb: "0369A1" } },
@@ -188,7 +190,7 @@ export async function exportCommissionStatementToExcel({
 
   setCell(0, curRow, {
     t: "s",
-    v: formatCurrency(metrics.unlockedCommission),
+    v: hasReleasedPayouts ? formatCurrency(metrics.unlockedCommission) : "—",
     s: {
       fill: { fgColor: { rgb: "FFFFFF" } },
       font: { name: "Calibri", sz: 12, bold: true, color: { rgb: "047857" } }, // Emerald 700
@@ -198,7 +200,7 @@ export async function exportCommissionStatementToExcel({
   });
   setCell(3, curRow, {
     t: "s",
-    v: formatCurrency(metrics.pendingCommission),
+    v: hasReleasedPayouts ? formatCurrency(metrics.pendingCommission) : "—",
     s: {
       fill: { fgColor: { rgb: "FFFFFF" } },
       font: { name: "Calibri", sz: 12, bold: true, color: { rgb: "B45309" } }, // Amber 700
@@ -273,9 +275,10 @@ export async function exportCommissionStatementToExcel({
     const isEven = idx % 2 === 0;
     const rowBg = isEven ? "FFFFFF" : "F8FAFC"; // Subtle zebra striping
     const baseAmount = Number(c.base_amount || 0);
-    const commAmount = Number(c.commission_amount || 0);
+    const isReleased = Boolean(c.isPayoutReleased);
+    const commAmount = isReleased ? Number(c.commission_amount || 0) : 0;
     totalBaseVolume += baseAmount;
-    if (c.isAccepted) {
+    if (c.isAccepted && isReleased) {
       totalCommissionEarned += commAmount;
     }
 
@@ -381,18 +384,20 @@ export async function exportCommissionStatementToExcel({
     // Col 7: Payout Model
     setCell(7, curRow, {
       t: "s",
-      v: isSubDsa
+      v: !isReleased
+        ? "—"
+        : isSubDsa
         ? (c.isSpot ? "⚡ Spot 48h" : "📅 Standard 5-Days")
         : c.hasSubDsa
         ? (c.isSpot ? `⚡ Spot (${c.commission_rate}% Override)` : `📅 Standard (${c.commission_rate}% Override)`)
-        : (c.isSpot ? "⚡ Spot 48h (0.85%)" : "📅 Standard 5-Days (0.90%)"),
+        : (c.isSpot ? `⚡ Spot 48h (${c.commission_rate}%)` : `📅 Standard 5-Days (${c.commission_rate}%)`),
       s: {
-        fill: { fgColor: { rgb: c.isSpot ? "FAF5FF" : "F0F9FF" } },
+        fill: { fgColor: { rgb: !isReleased ? rowBg : c.isSpot ? "FAF5FF" : "F0F9FF" } },
         font: {
           name: "Calibri",
           sz: 9,
           bold: true,
-          color: { rgb: c.isSpot ? "6B21A8" : "0369A1" },
+          color: { rgb: !isReleased ? "94A3B8" : c.isSpot ? "6B21A8" : "0369A1" },
         },
         alignment: { horizontal: "center", vertical: "center" },
         border: BORDER_SUBTLE,
@@ -402,10 +407,10 @@ export async function exportCommissionStatementToExcel({
     // Col 8: Rate (%)
     setCell(8, curRow, {
       t: "s",
-      v: c.commission_rate !== null && c.commission_rate !== undefined ? `${c.commission_rate}%` : "—",
+      v: isReleased && c.commission_rate !== null && c.commission_rate !== undefined ? `${c.commission_rate}%` : "—",
       s: {
         fill: { fgColor: { rgb: rowBg } },
-        font: { name: "Calibri", sz: 9, bold: true, color: { rgb: "475569" } },
+        font: { name: "Calibri", sz: 9, bold: true, color: { rgb: isReleased ? "475569" : "94A3B8" } },
         alignment: { horizontal: "center", vertical: "center" },
         border: BORDER_SUBTLE,
       },
@@ -414,14 +419,14 @@ export async function exportCommissionStatementToExcel({
     // Col 9: Commission Amount
     setCell(9, curRow, {
       t: "s",
-      v: formatCurrency(commAmount),
+      v: isReleased ? formatCurrency(commAmount) : "—",
       s: {
         fill: { fgColor: { rgb: rowBg } },
         font: {
           name: "Calibri",
           sz: 10,
           bold: true,
-          color: { rgb: c.isAccepted ? "047857" : "6D28D9" },
+          color: { rgb: !isReleased ? "94A3B8" : c.isAccepted ? "047857" : "6D28D9" },
         },
         alignment: { horizontal: "right", vertical: "center" },
         border: BORDER_SUBTLE,
@@ -487,7 +492,7 @@ export async function exportCommissionStatementToExcel({
   // Total Unlocked Commission in Col 9
   setCell(9, curRow, {
     t: "s",
-    v: formatCurrency(metrics.unlockedCommission || totalCommissionEarned),
+    v: hasReleasedPayouts ? formatCurrency(metrics.unlockedCommission || totalCommissionEarned) : "—",
     s: {
       fill: { fgColor: { rgb: "ECFDF5" } }, // Emerald 50
       font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "047857" } },

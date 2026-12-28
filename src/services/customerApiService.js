@@ -437,6 +437,22 @@ export const customerApiService = {
               )
             : null);
 
+        const isPayoutReleased = Boolean(
+          c.is_dsa_payout_released || payInfo?.is_dsa_payout_released
+        );
+        const baseLoanAmt = Number(
+          payInfo?.loan_amount || disb?.disbursement_amount || c.sanction_amount || 0
+        );
+        const effectiveReleasedPct =
+          isPayoutReleased &&
+          payInfo?.payment_amount !== null &&
+          payInfo?.payment_amount !== undefined &&
+          baseLoanAmt > 0
+            ? Math.round(((Number(payInfo.payment_amount) / baseLoanAmt) * 100) * 100) / 100
+            : isPayoutReleased
+            ? payInfo?.payment_percentage || c.payout_percentage || null
+            : null;
+
         return {
           id: c.id,
           caseNumber: c.case_number,
@@ -471,12 +487,16 @@ export const customerApiService = {
           asmName: asmInfo?.name || "—",
           asmNumber: asmInfo?.mobile_number || "—",
           asmEmail: asmInfo?.email || "—",
-          paymentType: payInfo?.payment_option || (c.payout_percentage ? `${c.payout_percentage}% Custom Rate` : "—"),
-          paymentPercentage: payInfo?.payment_percentage || c.payout_percentage || null,
-          payout_percentage: c.payout_percentage || payInfo?.payment_percentage || null,
-          paymentAmount: payInfo?.payment_amount
-            ? `₹${Number(payInfo.payment_amount).toLocaleString("en-IN")}`
-            : null,
+          is_dsa_payout_released: isPayoutReleased,
+          paymentType: isPayoutReleased
+            ? payInfo?.payment_option || (effectiveReleasedPct ? `${effectiveReleasedPct}% Custom Rate` : "—")
+            : "—",
+          paymentPercentage: effectiveReleasedPct,
+          payout_percentage: effectiveReleasedPct,
+          paymentAmount:
+            isPayoutReleased && payInfo?.payment_amount !== null && payInfo?.payment_amount !== undefined
+              ? `₹${Number(payInfo.payment_amount).toLocaleString("en-IN")}`
+              : null,
           baseLoanAmount: payInfo?.loan_amount
             ? `₹${Number(payInfo.loan_amount).toLocaleString("en-IN")}`
             : null,
@@ -635,6 +655,74 @@ export const customerApiService = {
       return {
         status: false,
         message: err.message || "Network error while recording corporate inflow.",
+      };
+    }
+  },
+
+  /**
+   * Update DSA Payout Amount directly (Admin)
+   * Calls PUT /api/loan-payment/admin/dsa-payout/:caseId
+   */
+  async updateDsaPayoutAmount(caseId, dsaPayoutAmount) {
+    const token = getAuthToken();
+    if (!token) return { status: false, message: "Authentication token missing" };
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/loan-payment/admin/dsa-payout/${caseId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ dsa_payout_amount: dsaPayoutAmount }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          status: false,
+          message: data?.message || `Failed to update DSA payout amount (HTTP ${res.status}).`,
+        };
+      }
+      return data;
+    } catch (err) {
+      return {
+        status: false,
+        message: err.message || "Network error while updating DSA payout amount.",
+      };
+    }
+  },
+
+  /**
+   * Update Expected Corporate Inflow Amount directly (Admin)
+   * Calls PUT /api/loan-payment/admin/expected-inflow/:caseId
+   */
+  async updateExpectedInflowAmount(caseId, expectedInflowAmount) {
+    const token = getAuthToken();
+    if (!token) return { status: false, message: "Authentication token missing" };
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/loan-payment/admin/expected-inflow/${caseId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ expected_inflow_amount: expectedInflowAmount }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          status: false,
+          message: data?.message || `Failed to update Expected Inflow (HTTP ${res.status}).`,
+        };
+      }
+      return data;
+    } catch (err) {
+      return {
+        status: false,
+        message: err.message || "Network error while updating Expected Inflow.",
       };
     }
   },

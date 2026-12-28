@@ -120,9 +120,15 @@ export default function DSADashboardPage() {
             const rawDisb = disb?.disbursement_amount
               ? Number(disb.disbursement_amount)
               : (c.disbursement_amount ? Number(c.disbursement_amount) : null);
-            const payAmount = pay?.payment_amount
-              ? Number(pay.payment_amount)
-              : (c.payment_amount ? Number(c.payment_amount) : null);
+            const isPayoutReleased = Boolean(c.is_dsa_payout_released || pay?.is_dsa_payout_released);
+            const payAmount =
+              !isPayoutReleased
+                ? null
+                : pay?.payment_amount !== null && pay?.payment_amount !== undefined
+                ? Number(pay.payment_amount)
+                : c.payment_amount !== null && c.payment_amount !== undefined
+                ? Number(c.payment_amount)
+                : null;
 
             return {
               ...c,
@@ -155,10 +161,11 @@ export default function DSADashboardPage() {
               asmName: c.asm_name || "—",
               asmNumber: c.asm_mobile || "—",
               asmEmail: c.asm_email || "—",
-              paymentType: pay?.payment_option || c.payment_option || c.payment_type || "—",
-              paymentPercentage: pay?.payment_percentage || c.payment_percentage || null,
-              paymentAmount: payAmount ? `₹${payAmount.toLocaleString("en-IN")}` : null,
-              rawPaymentAmount: payAmount,
+              is_dsa_payout_released: isPayoutReleased,
+              paymentType: isPayoutReleased ? (pay?.payment_option || c.payment_option || c.payment_type || "—") : "—",
+              paymentPercentage: isPayoutReleased ? (pay?.payment_percentage || c.payment_percentage || null) : null,
+              paymentAmount: isPayoutReleased && payAmount !== null ? `₹${payAmount.toLocaleString("en-IN")}` : null,
+              rawPaymentAmount: isPayoutReleased ? payAmount : null,
               baseLoanAmount: pay?.loan_amount
                 ? `₹${Number(pay.loan_amount).toLocaleString("en-IN")}`
                 : null,
